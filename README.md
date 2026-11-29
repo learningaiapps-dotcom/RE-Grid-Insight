@@ -102,7 +102,7 @@ Run `node scripts/build-sites.cjs` from the repository root to generate:
 | Website | Publish directory | Tools |
 | --- | --- | --- |
 | Weather & Forecasting | `dist/forecast` | Weather, solar and wind correction, Mobile Lite |
-| Grid Maps | `dist/maps` | ISTS pooling stations and India renewable plants |
+| Grid Map & RE Location | `dist/maps` | ISTS pooling stations and India renewable plants |
 | DSM & Data Processing | `dist/dsm` | DSM calculator, QCA analysis, NRPC/WRPC imports |
 
 On Render, choose **New → Blueprint** and select this repository once the

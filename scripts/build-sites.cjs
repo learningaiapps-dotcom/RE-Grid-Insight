@@ -14,7 +14,7 @@ function between(source, start, end) {
 
 const sites = [
   {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3], url:"https://re-grid-forecast.onrender.com"},
-  {id:"maps", title:"Grid Maps", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
+  {id:"maps", title:"Grid Map & RE Location", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
   {id:"bess", title:"BESS operations", tabs:[], url:"https://re-grid-bess-operations.onrender.com"},
   {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,11,10,9,6], url:"https://re-grid-dsm.onrender.com",
    groups:[{name:"DSM calculation", detail:"Your own data, before RPC publishes", tabs:[5,4]},

@@ -65,7 +65,7 @@ async function renderOperatorAdmin(){
 async function render(){
   const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;if(!r.ok)return;
   const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();el('operator-admin').hidden=true;el('operator-link').hidden=true;
-  for(const [site,title] of Object.entries({dsm:'DSM',forecast:'Forecast',maps:'Maps',bess:'BESS Operations'})){
+  for(const [site,title] of Object.entries({dsm:'DSM',forecast:'Forecast',maps:'Grid Map & RE Location',bess:'BESS Operations'})){
     const row=document.createElement('p'),status=u.access.find(a=>a.site===site)?.status;
     row.append(title+' — ');
     if(u.admin||status==='approved'){const a=document.createElement('a');a.href='/'+site+'/'+(site==='bess'?'#live':'');a.textContent='Open site';row.append(a)}
