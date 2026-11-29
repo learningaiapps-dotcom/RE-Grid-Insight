@@ -315,7 +315,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div id="p5" class="hide">
 <h1>QCA DSM engine (96 blocks)</h1>
 <p class="sub">Pick an SPV, upload schedule and actual generation for one day or many days, set the PPA rate (or a price for each block), the available capacity and your own deviation bands. You get the payable for under-injection and the receivable for over-injection for each block, and daily totals. Everything stays in this browser.</p>
-<div class="tabs" style="margin-bottom:12px"><button id="d_t1" class="on">Calculation engine</button><button id="d_t3">Deviation analysis &amp; RCA</button><button id="d_t2">Historical logs</button></div>
+<div class="tabs" style="margin-bottom:12px"><button id="d_t1" class="on">Calculation engine</button><button id="d_t3">Deviation analysis &amp; RCA</button><button id="d_t2" style="display:none">Historical logs</button></div>
 <div id="d_p1">
 <div class="card">
   <fieldset style="margin:0 0 14px;border:1px solid var(--line);border-radius:8px">
@@ -405,7 +405,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
    <p>• Price: each block uses its own price if the file has a price column (or you upload a price file). Blocks without a price use the PPA rate.</p>
    <p>• Many days: the file needs a date column (YYYY-MM-DD or DD-MM-YYYY, day first) and a block column (1 to 96) or a time column (block 1 = 00:00 to 00:15). Without a date column, every 96 rows count as one day starting from today. Results are shown by day, week (Monday to Sunday), month or financial-year quarter (Q1 = April to June).</p>
    <p>• Several SPVs: a column named spv, plant or project groups the rows. The SPV you select is calculated. New names are added to your SPV list.</p>
-   <p>• Other: headers containing "schedule" and "actual" are found automatically. Without headers, columns 1 to 3 are block, schedule and actual. Empty or non-numeric cells count as 0. Saved runs (one per day) live in this browser only. Use "Download all runs" in Historical logs as a backup.</p>
+   <p>• Other: headers containing "schedule" and "actual" are found automatically. Without headers, columns 1 to 3 are block, schedule and actual. Empty or non-numeric cells count as 0. </p>
   </details>
   <div id="dmsg" style="margin-top:8px"></div>
 </div>
@@ -414,7 +414,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <div class="kpis" id="dkpi"></div>
   <p class="note" id="dnote"></p>
   <div id="dpub" class="hide" style="margin:12px 0;border:1px solid var(--line);border-radius:8px;padding:12px"></div>
-  <div class="tools" style="margin:8px 0"><button id="dsave">Save run(s) to history</button><button class="alt" id="dxl">Download Excel report</button></div>
+  <div class="tools" style="margin:8px 0"><button id="dsave" style="display:none">Save run(s) to history</button><button class="alt" id="dxl">Download Excel report</button></div>
   <div id="dperiod" class="hide"><p class="note" style="margin:10px 0 4px"><b id="dptitle"></b></p><div class="chartbox" style="height:260px"><canvas id="dcp"></canvas></div><div id="dptab" style="margin-top:10px"></div></div>
   <div class="tools" style="margin-top:14px"><span class="note">Block-by-block detail for each day (band chart, block map and table) is in </span><button type="button" class="alt" id="dgoan">Deviation analysis &amp; RCA</button></div>
 </div>
@@ -1356,7 +1356,7 @@ $("dspvadd").onclick=()=>{
 };
 $("dspvdel").onclick=()=>{
   if(spvs.length<2)return dm("Keep at least one SPV.",true);
-  const x=spvs[spvIdx()];if(!confirm(`Delete SPV "${x.name}"? Its saved runs stay in Historical logs.`))return;
+  const x=spvs[spvIdx()];if(!confirm(`Delete SPV "${x.name}"?`))return;
   spvs.splice(spvIdx(),1);spvSave();spvFill();
 };
 
