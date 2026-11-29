@@ -11,57 +11,6 @@ function button(text,action){
   const b=document.createElement('button');b.textContent=text;b.onclick=()=>run(action);return b;
 }
 async function run(fn){try{el('message').textContent='';await fn()}catch(e){el('message').textContent=e.message}}
-async function renderOperatorAdmin(){
-  const section=el('operator-admin');
-  section.hidden=false;
-  const response=await fetch('/operator-admin');
-  if(!response.ok)throw Error('Could not load operator access.');
-  const {approvals,plants}=await response.json();
-  const labels=new Map();
-  for(const plant of plants)if(!labels.has(plant.plant))labels.set(plant.plant,plant.label);
-  const picker=el('operator-plant'),selected=picker.value||new URLSearchParams(location.search).get('operatorPlant');
-  picker.replaceChildren(...[...labels].map(([id,label])=>new Option(label,id)));
-  if(labels.has(selected))picker.value=selected;
-  el('operator-form').hidden=!labels.size;
-  el('operator-empty').hidden=Boolean(labels.size);
-  const rows=el('operator-approvals');
-  rows.replaceChildren();
-  for(const item of approvals){
-    const row=rows.insertRow();
-    const expires=new Date(item.expires_at);
-    const status=item.revoked_at?'Revoked':expires<=new Date()?'Expired':'Active';
-    for(const value of [item.email,labels.get(item.plant)||item.plant,expires.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),status]){
-      row.insertCell().textContent=value;
-    }
-    const actions=row.insertCell();
-    actions.append(button('Renew',async()=>{
-      picker.value=item.plant;el('operator-email').value=item.email;
-      el('operator-period').focus();
-    }));
-    if(status==='Active')actions.append(button('Revoke',async()=>{
-      await post('operator-approval',{plant:item.plant,email:item.email,months:0});
-      el('operator-link').hidden=true;await renderOperatorAdmin();
-    }));
-  }
-  el('operator-form').onsubmit=event=>{
-    event.preventDefault();
-    const submit=el('operator-grant');
-    if(submit.disabled)return;
-    submit.disabled=true;
-    run(async()=>{
-      try{
-        const data=await post('operator-approval',{plant:picker.value,email:el('operator-email').value.trim(),months:Number(el('operator-period').value)});
-        el('operator-link-value').value=location.origin+'/operator#link='+data.link;
-        el('operator-link').hidden=false;
-        await renderOperatorAdmin();
-      }finally{submit.disabled=false}
-    });
-  };
-  el('operator-copy').onclick=()=>run(async()=>{
-    await navigator.clipboard.writeText(el('operator-link-value').value);
-    el('message').textContent='Operator link copied.';
-  });
-}
 const ist=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
 const cr=v=>Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 async function renderBilling(){
@@ -98,7 +47,7 @@ const SITE_INFO=[
 ];
 async function render(){
   const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;document.body.classList.toggle('signed-in',r.ok);if(!r.ok)return;
-  const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();el('operator-admin').hidden=true;el('operator-link').hidden=true;
+  const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();
   document.body.classList.add('signed-in');el('who').textContent=u.email;
   for(const S of SITE_INFO){
     const status=u.admin?'approved':u.access.find(a=>a.site===S.id)?.status;
@@ -120,9 +69,8 @@ async function render(){
     const waiting=u.requests.filter(r=>r.status==='pending').length;
     const card=document.createElement('div');card.className='admin-card';
     card.innerHTML='<div><h3>Admin</h3><p></p></div><a href="/admin">Open Admin dashboard →</a>';
-    card.querySelector('p').textContent='Users & rights, who is online, queries, credits and payments.'+(waiting?` ${waiting} access request(s) waiting.`:'');
+    card.querySelector('p').textContent='Users & rights, who is online, queries, credits, payments and BESS operator access.'+(waiting?` ${waiting} access request(s) waiting.`:'');
     el('admin').append(card);
-    await renderOperatorAdmin();
   }
 }
 const TERMS_VERSION = '2026-11-29';

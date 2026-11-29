@@ -237,7 +237,7 @@ http.createServer(async(req,res)=>{
         api('/rest/v1/rpc/regrid_admin_credit_log',token,'POST',{}),api('/rest/v1/regrid_prices?select=action,label,credits&order=action',token),
         api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token),api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:30}),
         api('/rest/v1/rpc/regrid_admin_consents',token,'POST',{}).catch(()=>[])]);
-      const terms=new Map(consents.map(c=>[c.uid,c]));
+      const terms=new Map((consents||[]).map(c=>[c.uid,c]));
       for(const u of users){const c=terms.get(u.uid);u.terms_version=c?.version||null;u.terms_at=c?.accepted_at||null}
       return json({users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
     }

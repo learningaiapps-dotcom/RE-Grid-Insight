@@ -22,7 +22,7 @@ async function act(fn,done){try{msg('');await fn();if(done)msg(done);await load(
 /* ---------- tabs ---------- */
 document.querySelectorAll('.adm-tabs button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
 function show(tab){document.querySelectorAll('.adm-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
-  for(const t of ['overview','users','queries','billing'])el('tab-'+t).classList.toggle('hide',t!==tab);history.replaceState(null,'','#'+tab)}
+  for(const t of ['overview','users','queries','billing','operator'])el('tab-'+t).classList.toggle('hide',t!==tab);history.replaceState(null,'','#'+tab)}
 
 /* ---------- overview ---------- */
 function overview(){
@@ -132,6 +132,29 @@ function billing(){
     h('td',{class:'right',text:num(s.credits,2)}),h('td',{text:ist(s.last_use)}),h('td',{class:'right',text:num(s.balance,2)})])):[h('tr',{},h('td',{colspan:'6',class:'muted',text:'No use recorded yet.'}))]));
 }
 
+/* ---------- operator access (BESS) ---------- */
+async function operators(){
+  const r=await fetch('/operator-admin');if(!r.ok)throw Error('Could not load operator access.');
+  const {approvals,plants}=await r.json(),labels=new Map();
+  for(const p of plants)if(!labels.has(p.plant))labels.set(p.plant,p.label);
+  const picker=el('operator-plant'),selected=picker.value||new URLSearchParams(location.search).get('operatorPlant');
+  picker.replaceChildren(...[...labels].map(([id,label])=>new Option(label,id)));
+  if(labels.has(selected))picker.value=selected;
+  el('operator-form').hidden=!labels.size;el('operator-empty').hidden=Boolean(labels.size);
+  el('operator-approvals').replaceChildren(...(approvals.length?approvals.map(item=>{
+    const exp=new Date(item.expires_at),status=item.revoked_at?'Revoked':exp<=new Date(D.now)?'Expired':'Active';
+    return h('tr',{},[h('td',{text:item.email}),h('td',{text:labels.get(item.plant)||item.plant}),h('td',{text:ist(item.expires_at)}),
+      h('td',{},h('span',{class:'chip '+({Active:'ok',Expired:'wait',Revoked:'no'}[status]),text:status})),
+      h('td',{},[h('button',{type:'button',text:'Renew',onclick:()=>{picker.value=item.plant;el('operator-email').value=item.email;el('operator-period').focus()}}),
+        status==='Active'?h('button',{type:'button',text:'Revoke',onclick:()=>{if(confirm(`Revoke ${item.email}'s link?`))act(()=>post('/operator-approval',{plant:item.plant,email:item.email,months:0}),'Link revoked.').then(()=>{el('operator-link').hidden=true})}}):null])]);
+  }):[h('tr',{},h('td',{colspan:'5',class:'muted',text:'No operator links yet.'}))]));
+  el('operator-form').onsubmit=e=>{e.preventDefault();const b=el('operator-grant');if(b.disabled)return;b.disabled=true;
+    (async()=>{try{msg('');const d=await post('/operator-approval',{plant:picker.value,email:el('operator-email').value.trim(),months:Number(el('operator-period').value)});
+      el('operator-link-value').value=location.origin+'/operator#link='+d.link;el('operator-link').hidden=false;msg('Link created. Copy it and share it privately with the operator.');await operators()}
+    catch(x){msg(x.message,true)}finally{b.disabled=false}})()};
+  el('operator-copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('operator-link-value').value);msg('Operator link copied.')}catch(e){el('operator-link-value').select();msg('Press Ctrl+C to copy the selected link.')}};
+}
+
 /* ---------- load ---------- */
 async function load(){
   const r=await fetch('/admin-data');
@@ -139,8 +162,8 @@ async function load(){
   if(!r.ok){msg(r.status===403?'This page is for the Admin only.':'Could not load the dashboard. Try Refresh.',true);return}
   D=await r.json();
   el('whoami').textContent='Signed in as '+D.me;el('updated').textContent='Updated '+ist(D.now);
-  overview();users();queries();billing();
+  overview();users();queries();billing();operators().catch(e=>msg(e.message,true));
 }
 el('refresh').onclick=()=>load();
-show(['overview','users','queries','billing'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');
+show(['overview','users','queries','billing','operator'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');
 load();setInterval(()=>{if(!document.hidden)load()},60000);

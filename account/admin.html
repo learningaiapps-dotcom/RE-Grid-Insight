@@ -58,7 +58,7 @@ td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1re
     <button type="button" data-tab="users">Users &amp; rights</button>
     <button type="button" data-tab="queries">Queries</button>
     <button type="button" data-tab="billing">Credits &amp; payments</button>
-    <a href="/#operator-admin" style="align-self:center;margin-left:.4rem">Operator access (BESS)</a>
+    <button type="button" data-tab="operator">Operator access (BESS)</button>
   </nav>
   <p role="status" id="message"></p>
 
@@ -107,6 +107,24 @@ td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1re
       <div class="scroll"><table class="t"><thead><tr><th>When (IST)</th><th>User</th><th>Type</th><th class="right">Credits</th><th class="right">Amount (₹)</th><th>Reason / reference</th></tr></thead><tbody id="b_log"></tbody></table></div></div>
     <div class="card"><h2>Use by user (last 30 days)</h2>
       <div class="scroll"><table class="t"><thead><tr><th>User</th><th>Feature</th><th class="right">Uses</th><th class="right">Credits charged</th><th>Last use (IST)</th><th class="right">Balance</th></tr></thead><tbody id="b_sum"></tbody></table></div></div>
+  </section>
+  <section id="tab-operator" class="hide">
+    <div class="card">
+      <h2>Operator access (BESS)</h2>
+      <p class="help">Create read-only links by BESS SPV, so a plant operator can see the live schedule without an account. Share each link privately with the intended operator.</p>
+      <p class="help" id="operator-empty">No BESS SPV yet. To add one, open its issued schedule in BESS Operations → Live operation and select “Manage operator access”.</p>
+      <form id="operator-form" hidden style="max-width:32rem">
+        <label for="operator-plant">BESS SPV</label><select id="operator-plant" required style="width:100%;font:inherit;padding:.6rem;border-radius:.55rem;border:1px solid #a9bdb1"></select>
+        <label for="operator-email">Operator email</label><input id="operator-email" type="email" required maxlength="254">
+        <label for="operator-period">Approval period</label><select id="operator-period" style="font:inherit;padding:.6rem;border-radius:.55rem;border:1px solid #a9bdb1"><option value="1">1 month</option><option value="12">1 year</option></select>
+        <div><button id="operator-grant" type="submit" style="margin-top:.8rem">Create or replace link</button></div>
+      </form>
+      <div id="operator-link" hidden style="max-width:40rem;margin-top:.8rem">
+        <label for="operator-link-value">Operator viewing link</label><input id="operator-link-value" readonly>
+        <button id="operator-copy" type="button" style="margin-top:.5rem">Copy link</button>
+      </div>
+      <div class="scroll" style="margin-top:1rem"><table class="t"><thead><tr><th>Operator email</th><th>BESS SPV</th><th>Expires (IST)</th><th>Status</th><th>Actions</th></tr></thead><tbody id="operator-approvals"></tbody></table></div>
+    </div>
   </section>
 </main>
 <script src="/admin.js"></script>

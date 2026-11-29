@@ -1118,7 +1118,7 @@ async function shareGuest(){
   try{
     const body=operatorPayload();
     await operatorRequest('/operator-share',{...body,publish:true});
-    location.href='/?operatorPlant='+encodeURIComponent(body.plant)+'#operator-admin';
+    location.href='/admin?operatorPlant='+encodeURIComponent(body.plant)+'#operator';
   }catch(error){toast(error.message)}
 }
 async function syncOperatorSchedule(){
