@@ -43,22 +43,18 @@
         <button data-action="reset" type="button">Set new password</button>
       </details>
     </section>
-    <section id="home" hidden><h2>My sites</h2><div id="sites"></div>
-      <section id="credits" hidden>
-        <h2>My credits</h2>
-        <p id="credits-balance"></p>
+    <section id="home" hidden>
+      <div class="home-top">
+        <div><p class="hello">Signed in as <b id="who"></b></p><h2>My sites</h2><p class="lead">Open a site, or request access. The Admin approves new requests.</p></div>
+        <button data-action="logout" type="button">Sign out</button>
+      </div>
+      <div id="sites" class="site-cards"></div>
+      <div id="admin"></div>
+      <section id="credits" class="panel strip" hidden>
+        <div><h3>My credits</h3><p id="credits-balance"></p></div>
         <details><summary>My recent use</summary><div class="operator-scroll"><table><thead><tr><th>When (IST)</th><th>What</th><th>Credits</th></tr></thead><tbody id="credits-usage"></tbody></table></div></details>
       </section>
-      <section id="help">
-        <h2>Help &amp; questions</h2>
-        <p>Ask the RE Grid Insight team anything: access, credits, a calculation. The reply appears here.</p>
-        <form id="ask">
-          <label for="ask-subject">Subject</label><input id="ask-subject" maxlength="160" required>
-          <label for="ask-message">Message</label><textarea id="ask-message" maxlength="4000" rows="4" required style="width:100%;font:inherit;padding:.7rem .85rem;border-radius:.65rem;border:1px solid #a9bdb1"></textarea>
-          <button type="submit">Send question</button>
-        </form>
-        <div id="my-queries"></div>
-      </section><p><a href="/operator">View shared BESS schedules</a></p><div id="admin"></div>
+      <p class="quick"><a href="/operator">View shared BESS schedules</a></p>
       <section id="operator-admin" hidden>
         <h2>Operator access</h2>
         <p>Create read-only links by BESS SPV. Share each link privately with the intended operator.</p>
@@ -78,8 +74,17 @@
           <tbody id="operator-approvals"></tbody>
         </table></div>
       </section>
-<button data-action="logout" type="button">Sign out</button>
-      <p class="legal-links"><a href="/terms">Terms of Use &amp; Disclaimer</a> · <a href="/privacy">Privacy Notice</a></p></section>
+      <details id="help" class="panel">
+        <summary><h3>Help &amp; questions</h3><span>Ask about access, credits or a calculation. The reply appears here.</span></summary>
+        <form id="ask">
+          <label for="ask-subject">Subject</label><input id="ask-subject" maxlength="160" required>
+          <label for="ask-message">Message</label><textarea id="ask-message" maxlength="4000" rows="4" required></textarea>
+          <button type="submit">Send question</button>
+        </form>
+        <div id="my-queries"></div>
+      </details>
+      <p class="legal-links"><a href="/terms">Terms of Use &amp; Disclaimer</a> · <a href="/privacy">Privacy Notice</a></p>
+    </section>
     <p role="status" id="message"></p>
   </div>
 </main>

@@ -82,26 +82,46 @@ async function renderHelp(){
     box.append(d)}
   el('ask').onsubmit=e=>{e.preventDefault();run(async()=>{await post('query',{subject:el('ask-subject').value.trim(),message:el('ask-message').value.trim()});el('ask').reset();el('message').textContent='Your question was sent. The reply will appear under My questions.';await renderHelp()})};
 }
+const SITE_INFO=[
+  {id:'dsm',title:'DSM',color:'#6d3a6e',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
+   about:'Deviation Settlement Mechanism charges for solar, wind and hybrid plants: before the RPC publishes, and on published RPC data.',
+   uses:['Calculate DSM on your own schedule and actual data (QCA DSM engine)','Deviation analysis and likely causes (RCA) on published NRPC, WRPC and SRPC data','Compare plants, QCAs and DSM methods; standalone BESS DSM']},
+  {id:'forecast',title:'Forecast',color:'#b45309',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+   about:'15-minute (96-block) solar and wind forecasts from weather models for any location.',
+   uses:['Compare weather models for your site','Estimate solar and wind generation','Correct the forecast with your plant data']},
+  {id:'maps',title:'Grid Map & RE Location',color:'#0f766e',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+   about:'Where the grid and renewable plants are in India.',
+   uses:['ISTS pooling stations on a map','RE plants by state, district and site','Search plants by name or reporting group (QCA)']},
+  {id:'bess',title:'BESS Operations',color:'#1d4ed8',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/><path d="M11 9l-2 3h4l-2 3"/></svg>',
+   about:'Day-to-day operation of battery energy storage (BESS) plants.',
+   uses:['Plan and issue charge / discharge schedules','Live operation and daily generation report (DGR)','Share schedules with plant operators (read-only links)']}
+];
 async function render(){
-  const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;if(!r.ok)return;
+  const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;document.body.classList.toggle('signed-in',r.ok);if(!r.ok)return;
   const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();el('operator-admin').hidden=true;el('operator-link').hidden=true;
-  for(const [site,title] of Object.entries({dsm:'DSM',forecast:'Forecast',maps:'Grid Map & RE Location',bess:'BESS Operations'})){
-    const row=document.createElement('p'),status=u.access.find(a=>a.site===site)?.status;
-    row.append(title+' — ');
-    if(u.admin||status==='approved'){const a=document.createElement('a');a.href='/'+site+'/'+(site==='bess'?'#live':'');a.textContent='Open site';row.append(a)}
-    else if(status)row.append(status);
-    else row.append(button('Request access',async()=>{await post('request',{site});await render()}));
-    el('sites').append(row);
+  document.body.classList.add('signed-in');el('who').textContent=u.email;
+  for(const S of SITE_INFO){
+    const status=u.admin?'approved':u.access.find(a=>a.site===S.id)?.status;
+    const card=document.createElement('article');card.className='site-card';
+    const st={approved:['ok','Access'],pending:['wait','Waiting for approval'],revoked:['no','Access removed']}[status]||['none','No access yet'];
+    card.innerHTML=`<div class="head"><span class="icon" style="background:${S.color}">${S.icon}</span><span class="title"><h3></h3><span class="state ${st[0]}"></span></span></div><p></p><ul></ul><div class="go"></div>`;
+    card.querySelector('h3').textContent=S.title;card.querySelector('.state').textContent=st[1];card.querySelector('p').textContent=S.about;
+    card.querySelector('ul').replaceChildren(...S.uses.map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
+    const go=card.querySelector('.go');
+    if(status==='approved'){const a=document.createElement('a');a.href='/'+S.id+'/'+(S.id==='bess'?'#live':'');a.textContent='Open '+S.title+' →';go.append(a)}
+    else if(status==='pending'){const n=document.createElement('span');n.className='note';n.textContent='Your request is with the Admin.';go.append(n)}
+    else go.append(button(status==='revoked'?'Request access again':'Request access',async()=>{await post('request',{site:S.id});await render()}));
+    el('sites').append(card);
   }
   await renderBilling().catch(()=>{});
   await renderHelp().catch(()=>{});
   fetch('/seen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'portal'})}).catch(()=>{});
   if(u.admin){
-    const h=document.createElement('h2');h.textContent='Admin';
     const waiting=u.requests.filter(r=>r.status==='pending').length;
-    const a=document.createElement('a');a.href='/admin';a.textContent='Open Admin dashboard';a.style.cssText='display:inline-block;margin:.3rem 0 .6rem;padding:.7rem 1rem;border-radius:.65rem;background:#145741;color:#fff;text-decoration:none;font-weight:650';
-    const p=document.createElement('p');p.textContent='Users & rights, who is online, queries, credits and payments.'+(waiting?` ${waiting} access request(s) waiting.`:'');
-    el('admin').append(h,a,p);
+    const card=document.createElement('div');card.className='admin-card';
+    card.innerHTML='<div><h3>Admin</h3><p></p></div><a href="/admin">Open Admin dashboard →</a>';
+    card.querySelector('p').textContent='Users & rights, who is online, queries, credits and payments.'+(waiting?` ${waiting} access request(s) waiting.`:'');
+    el('admin').append(card);
     await renderOperatorAdmin();
   }
 }
