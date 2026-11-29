@@ -4708,6 +4708,52 @@ drawList();
   });
 })();
 </script>
+<script id="kd-usage">
+// ===== Pay-per-use provision: each paid action is checked and logged by the sign-in portal (free while billing is off).
+// On the public sites there is no sign-in and no /use address, so nothing is checked and everything stays free.
+(function(){
+  let mode=null; // "public" once we know there is no portal
+  function toast(t){let d=document.getElementById("reuse_toast");if(!d){d=document.createElement("div");d.id="reuse_toast";d.setAttribute("role","alert");
+    d.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:560px;background:#7f1d1d;color:#fff;padding:12px 16px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;z-index:99999;box-shadow:0 6px 24px rgba(0,0,0,.25)";document.body.appendChild(d)}
+    d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>{d.hidden=true},9000)}
+  window.REUSE=async(action,detail)=>{
+    if(mode==="public")return true;
+    try{
+      const r=await fetch("/use",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,detail:String(detail||"").slice(0,200)})});
+      if(r.status===404||r.status===405||r.status===501){mode="public";return true}
+      if(r.status===401){toast("Your sign-in has expired. Please open the RE Grid Insight portal and sign in again.");return false}
+      if(!r.ok)return true; // a server problem never blocks the work
+      const j=await r.json();
+      if(j&&j.ok===false){toast(`Not enough credits: this needs ${j.price} credit(s) and your balance is ${j.balance}. Please top up from your account page.`);return false}
+      return true;
+    }catch(e){return true}
+  };
+  window.REUSE_TOAST=toast;
+})();
+
+// which buttons are paid actions
+(function(){
+  const g=id=>document.getElementById(id);
+  const RULES=[[/^dcalc$/,"dsm_calc"],[/^[nws]_send$/,"dsm_calc"],[/^pa_go$/,"plant_analysis"],[/^pc_go2?$/,"plant_compare"],[/^(qp_go|qc_go)$/,"qca_compare"],
+    [/^h_go$/,"library_load"],[/^[nws]_go$/,"rpc_extract"],[/^(dxl|[nws]_csv|[nws]_xl|pc_dl|qc_xl|dcmp_dl)$/,"download"]];
+  const sel=id=>{const e=g(id);return e&&e.selectedIndex>=0?e.options[e.selectedIndex].text:""};
+  const detail=b=>b.id+({pa_go:" "+sel("pa_plant"),h_go:" "+sel("h_plant"),pc_go2:" "+sel("pc_p2")}[b.id]||"");
+  let isPublic=false;
+  document.addEventListener("click",async e=>{
+    if(isPublic)return;
+    const b=e.target&&e.target.closest&&e.target.closest("button[id]");if(!b||b.disabled)return;
+    const rule=RULES.find(([re])=>re.test(b.id));if(!rule)return;
+    if(b._paid){b._paid=false;return}
+    e.preventDefault();e.stopImmediatePropagation();
+    if(b._busy)return;b._busy=true;
+    try{const ok=await REUSE(rule[1],detail(b));
+      if(ok){b._paid=true;b.click()}}
+    finally{b._busy=false}
+  },true);
+  // find out once whether this copy runs inside the portal; on the public sites clicks then pass straight through
+  fetch("/use",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"}).then(r=>{if(r.status===404||r.status===405||r.status===501)isPublic=true}).catch(()=>{});
+})();
+</script>
 <script type="text/plain" id="re_d_plants">
 Region,Station,State,District,Site,Owner,Type,Capacity MW,Reports via,Location confidence
 NR,ACME CHITTORGAH,Rajasthan,Chittorgarh,Chittorgarh,ACME Solar,Solar,250.0,EESPL QCA BHADLA-1,From name only

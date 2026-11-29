@@ -62,6 +62,26 @@ async function renderOperatorAdmin(){
     el('message').textContent='Operator link copied.';
   });
 }
+const ist=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
+const cr=v=>Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+async function renderBilling(){
+  const r=await fetch('/billing');if(!r.ok)return;
+  const b=await r.json(),label=new Map(b.prices.map(p=>[p.action,p.label]));
+  el('credits').hidden=false;
+  el('credits-balance').textContent=b.billing?`Balance: ${cr(b.balance)} credits.`:`Balance: ${cr(b.balance)} credits. Everything is free at the moment.`;
+  el('credits-usage').replaceChildren(...b.usage.map(u=>{const tr=document.createElement('tr');for(const v of [ist(u.at),label.get(u.action)||u.action,cr(u.credits)])tr.insertCell().textContent=v;return tr}));
+}
+async function renderHelp(){
+  const r=await fetch('/my-queries');if(!r.ok)return;
+  const list=await r.json(),box=el('my-queries');box.replaceChildren();
+  if(list.length){const h=document.createElement('h3');h.textContent='My questions';box.append(h)}
+  for(const q of list){const d=document.createElement('div');d.style.cssText='border:1px solid #cbdcd1;border-radius:.6rem;padding:.6rem .8rem;margin:.5rem 0;background:#fff';
+    const t=document.createElement('b');t.textContent=q.subject;const st=document.createElement('span');st.textContent=' · '+({open:'Waiting for reply',answered:'Answered',closed:'Closed'}[q.status])+' · '+ist(q.created_at);st.style.cssText='font-size:.85rem;color:#4c6059';
+    const m=document.createElement('p');m.textContent=q.message;m.style.cssText='white-space:pre-wrap;margin:.3rem 0';d.append(t,st,m);
+    if(q.reply){const rp=document.createElement('p');rp.textContent='Reply: '+q.reply;rp.style.cssText='white-space:pre-wrap;margin:.3rem 0;background:#e6efe9;padding:.5rem;border-radius:.5rem';d.append(rp)}
+    box.append(d)}
+  el('ask').onsubmit=e=>{e.preventDefault();run(async()=>{await post('query',{subject:el('ask-subject').value.trim(),message:el('ask-message').value.trim()});el('ask').reset();el('message').textContent='Your question was sent. The reply will appear under My questions.';await renderHelp()})};
+}
 async function render(){
   const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;if(!r.ok)return;
   const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();el('operator-admin').hidden=true;el('operator-link').hidden=true;
@@ -73,14 +93,16 @@ async function render(){
     else row.append(button('Request access',async()=>{await post('request',{site});await render()}));
     el('sites').append(row);
   }
+  await renderBilling().catch(()=>{});
+  await renderHelp().catch(()=>{});
+  fetch('/seen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site:'portal'})}).catch(()=>{});
   if(u.admin){
+    const h=document.createElement('h2');h.textContent='Admin';
+    const waiting=u.requests.filter(r=>r.status==='pending').length;
+    const a=document.createElement('a');a.href='/admin';a.textContent='Open Admin dashboard';a.style.cssText='display:inline-block;margin:.3rem 0 .6rem;padding:.7rem 1rem;border-radius:.65rem;background:#145741;color:#fff;text-decoration:none;font-weight:650';
+    const p=document.createElement('p');p.textContent='Users & rights, who is online, queries, credits and payments.'+(waiting?` ${waiting} access request(s) waiting.`:'');
+    el('admin').append(h,a,p);
     await renderOperatorAdmin();
-    const h=document.createElement('h2');h.textContent='Admin approvals';el('admin').append(h);
-    for(const req of u.requests){
-      const row=document.createElement('p');row.append(req.email+' · '+req.site+' · '+req.status);
-      for(const status of ['approved','revoked'])row.append(button(status==='approved'?'Approve':'Revoke',async()=>{await post('decision',{site:req.site,uid:req.uid,status});await render()}));
-      el('admin').append(row);
-    }
   }
 }
 let signup = false;

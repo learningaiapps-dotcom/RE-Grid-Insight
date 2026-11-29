@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin dashboard | RE Grid Insight</title>
+<link rel="stylesheet" href="/account.css">
+<style>
+body{background:#f4f7f4}
+.adm{max-width:84rem;margin:auto;padding:clamp(1rem,3vw,2.2rem)}
+.adm-top{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
+.adm-top h1{font-size:clamp(1.6rem,3vw,2.2rem);letter-spacing:-.03em}
+.adm-top .note{color:#4c6059;font-size:.9rem}
+.adm-tabs{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1.2rem;border-bottom:1px solid #cbdcd1;padding-bottom:.6rem}
+.adm-tabs button{padding:.55rem .9rem;font-size:.95rem}
+.adm-tabs button[aria-pressed="true"]{background:#145741;color:#fff;border-color:#145741}
+.adm-tabs .count{display:inline-block;min-width:1.4em;margin-left:.35em;padding:0 .4em;border-radius:1em;background:#b45309;color:#fff;font-size:.78rem;text-align:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(12.5rem,1fr));gap:.8rem;margin-bottom:1.2rem}
+.tile{background:#fff;border:1px solid #d8e5dc;border-radius:.8rem;padding:.85rem 1rem}
+.tile .k{font-size:.85rem;color:#4c6059;font-weight:650}
+.tile .v{font-size:1.75rem;font-weight:750;letter-spacing:-.02em;margin:.15rem 0}
+.tile .s{font-size:.82rem;color:#4c6059}
+.tile.click{cursor:pointer}.tile.click:hover{border-color:#145741}
+.card{background:#fff;border:1px solid #d8e5dc;border-radius:.8rem;padding:1rem 1.1rem;margin-bottom:1rem}
+.card h2{font-size:1.2rem;letter-spacing:-.01em;margin:0 0 .3rem}
+.card p.help{margin:.1rem 0 .8rem;color:#4c6059;font-size:.9rem}
+table.t{width:100%;border-collapse:collapse;font-size:.88rem}
+table.t th,table.t td{padding:.5rem .55rem;text-align:left;border-bottom:1px solid #e2ebe5;vertical-align:top}
+table.t th{background:#eef4f0;font-weight:700;position:sticky;top:0}
+.scroll{overflow:auto;max-height:70vh}
+.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#16a34a;margin-right:.35rem}
+.muted{color:#6b7d76;font-size:.82rem}
+.chip{display:inline-block;padding:.1rem .5rem;border-radius:1em;font-size:.78rem;font-weight:700}
+.chip.ok{background:#dcfce7;color:#166534}.chip.wait{background:#fef3c7;color:#92400e}.chip.no{background:#fee2e2;color:#991b1b}.chip.none{background:#eef2f0;color:#4c6059}
+select.acc{font:inherit;font-size:.8rem;padding:.2rem;border-radius:.4rem;border:1px solid #a9bdb1;margin:.1rem 0}
+.rights{display:grid;grid-template-columns:auto auto;gap:.15rem .5rem;align-items:center;font-size:.8rem}
+.tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.7rem}
+.tools input,.tools select{width:auto;font:inherit;font-size:.9rem;padding:.45rem .6rem;border-radius:.55rem;border:1px solid #a9bdb1}
+td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1rem 0}
+.q{border:1px solid #d8e5dc;border-radius:.7rem;padding:.8rem 1rem;margin-bottom:.7rem;background:#fff}
+.q.open{border-left:4px solid #b45309}
+.q textarea{width:100%;font:inherit;font-size:.9rem;padding:.5rem;border:1px solid #a9bdb1;border-radius:.5rem;min-height:4.5rem}
+.q .msg{white-space:pre-wrap;margin:.4rem 0}
+.q .reply{white-space:pre-wrap;background:#eef4f0;border-radius:.5rem;padding:.5rem .7rem;margin:.4rem 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(22rem,1fr));gap:1rem}
+.right{text-align:right}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main class="adm">
+  <div class="adm-top">
+    <div><h1>Admin dashboard</h1><span class="note" id="whoami"></span></div>
+    <div class="tools" style="margin:0"><span class="note" id="updated"></span><button type="button" id="refresh">Refresh</button><a href="/">Back to my sites</a></div>
+  </div>
+  <nav class="adm-tabs" aria-label="Admin sections">
+    <button type="button" data-tab="overview" aria-pressed="true">Overview</button>
+    <button type="button" data-tab="users">Users &amp; rights</button>
+    <button type="button" data-tab="queries">Queries</button>
+    <button type="button" data-tab="billing">Credits &amp; payments</button>
+    <a href="/#operator-admin" style="align-self:center;margin-left:.4rem">Operator access (BESS)</a>
+  </nav>
+  <p role="status" id="message"></p>
+
+  <section id="tab-overview">
+    <div class="tiles" id="tiles"></div>
+    <div class="grid2">
+      <div class="card"><h2>Online now</h2><p class="help">Signed-in users active in the last 5 minutes.</p><div id="online"></div></div>
+      <div class="card"><h2>Most used features (last 30 days)</h2><p class="help">How often each feature was used, and the credits charged.</p><div id="topuse"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-users" class="hide">
+    <div class="card">
+      <h2>Users &amp; rights</h2>
+      <p class="help">One row per user. Change a site's access in the drop-down; it is saved at once. “Reset password” emails the user a recovery code, which they enter under “Forgot password?” on the sign-in page.</p>
+      <div class="tools">
+        <input id="u_q" type="search" placeholder="Search email">
+        <select id="u_f"><option value="">All users</option><option value="online">Online now</option><option value="waiting">Waiting for approval</option><option value="queries">With open queries</option><option value="unconfirmed">Email not confirmed</option></select>
+        <span class="muted" id="u_n"></span>
+      </div>
+      <div class="scroll"><table class="t"><thead><tr><th>User &amp; sign-in ID</th><th>Joined</th><th>Last sign-in</th><th>Last active</th><th>Site rights</th><th class="right">Credits</th><th class="right">Used (30 days)</th><th class="right">Paid (₹)</th><th>Queries</th><th>Actions</th></tr></thead><tbody id="u_rows"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-queries" class="hide">
+    <div class="card"><h2>Queries from users</h2><p class="help">Users send these from their account page. Your reply is shown to them there.</p>
+      <div class="tools"><select id="q_f"><option value="open">Open</option><option value="">All</option><option value="answered">Answered</option><option value="closed">Closed</option></select><span class="muted" id="q_n"></span></div>
+      <div id="q_list"></div>
+    </div>
+  </section>
+
+  <section id="tab-billing" class="hide">
+    <div class="grid2">
+      <div class="card"><h2>Billing switch</h2><p class="help" id="b_state"></p><button type="button" id="b_switch"></button>
+        <h2 style="margin-top:1.2rem">Price list</h2><p class="help">Credits taken for each use when billing is on.</p>
+        <table class="t"><thead><tr><th>Feature</th><th>Credits per use</th><th></th></tr></thead><tbody id="b_prices"></tbody></table></div>
+      <div class="card"><h2>Give or remove credits</h2><p class="help">For a free trial, a refund, or a payment received outside the website.</p>
+        <form id="b_grant">
+          <label for="g_email">User email</label><input id="g_email" type="email" required maxlength="254" list="g_emails"><datalist id="g_emails"></datalist>
+          <label for="g_amount">Credits (use a minus sign to remove)</label><input id="g_amount" type="number" step="any" required>
+          <label for="g_reason">Reason</label><input id="g_reason" maxlength="200" placeholder="e.g. free trial">
+          <button type="submit" style="margin-top:.8rem">Save credits</button>
+        </form></div>
+    </div>
+    <div class="card"><h2>Payments and credit changes</h2><p class="help">Online payments will appear here once the payment gateway is connected. Until then this shows credits given by the Admin.</p>
+      <div class="scroll"><table class="t"><thead><tr><th>When (IST)</th><th>User</th><th>Type</th><th class="right">Credits</th><th class="right">Amount (₹)</th><th>Reason / reference</th></tr></thead><tbody id="b_log"></tbody></table></div></div>
+    <div class="card"><h2>Use by user (last 30 days)</h2>
+      <div class="scroll"><table class="t"><thead><tr><th>User</th><th>Feature</th><th class="right">Uses</th><th class="right">Credits charged</th><th>Last use (IST)</th><th class="right">Balance</th></tr></thead><tbody id="b_sum"></tbody></table></div></div>
+  </section>
+</main>
+<script src="/admin.js"></script>
+</body>
+</html>

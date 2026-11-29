@@ -37,7 +37,22 @@
         <button data-action="reset" type="button">Set new password</button>
       </details>
     </section>
-    <section id="home" hidden><h2>My sites</h2><div id="sites"></div><p><a href="/operator">View shared BESS schedules</a></p><div id="admin"></div>
+    <section id="home" hidden><h2>My sites</h2><div id="sites"></div>
+      <section id="credits" hidden>
+        <h2>My credits</h2>
+        <p id="credits-balance"></p>
+        <details><summary>My recent use</summary><div class="operator-scroll"><table><thead><tr><th>When (IST)</th><th>What</th><th>Credits</th></tr></thead><tbody id="credits-usage"></tbody></table></div></details>
+      </section>
+      <section id="help">
+        <h2>Help &amp; questions</h2>
+        <p>Ask the RE Grid Insight team anything: access, credits, a calculation. The reply appears here.</p>
+        <form id="ask">
+          <label for="ask-subject">Subject</label><input id="ask-subject" maxlength="160" required>
+          <label for="ask-message">Message</label><textarea id="ask-message" maxlength="4000" rows="4" required style="width:100%;font:inherit;padding:.7rem .85rem;border-radius:.65rem;border:1px solid #a9bdb1"></textarea>
+          <button type="submit">Send question</button>
+        </form>
+        <div id="my-queries"></div>
+      </section><p><a href="/operator">View shared BESS schedules</a></p><div id="admin"></div>
       <section id="operator-admin" hidden>
         <h2>Operator access</h2>
         <p>Create read-only links by BESS SPV. Share each link privately with the intended operator.</p>

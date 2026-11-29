@@ -108,6 +108,44 @@ http.createServer(async(req,res)=>{
         await histIndex(token,idx=>{idx.plants=idx.plants.filter(x=>x.file!==rel);idx.plants.push(entry)});
         return json(entry);
       }
+      if(p==='/use'){
+        // one paid action (free while billing is switched off); logged in Supabase
+        if(typeof b.action!=='string'||!/^[a-z_]{2,40}$/.test(b.action)){res.writeHead(400);return res.end()}
+        return json(await api('/rest/v1/rpc/regrid_use',token,'POST',{act:b.action,info:typeof b.detail==='string'?b.detail.slice(0,200):null}));
+      }
+      if(p==='/seen'){await api('/rest/v1/rpc/regrid_seen',token,'POST',{where_at:typeof b.site==='string'?b.site.slice(0,40):null});return json({})}
+      if(p==='/query'){
+        // a question from the signed-in user to the administrator
+        const subject=typeof b.subject==='string'?b.subject.trim():'',message=typeof b.message==='string'?b.message.trim():'';
+        if(!subject||subject.length>160||!message||message.length>4000){res.writeHead(400);return res.end('Write a subject (up to 160 characters) and a message (up to 4000).')}
+        await api('/rest/v1/regrid_queries',token,'POST',{subject,message});return json({});
+      }
+      if(p==='/admin-action'){
+        if(!await api('/rest/v1/rpc/regrid_admin',token,'POST',{})){res.writeHead(403);return res.end('Administrator required.')}
+        if(b.op==='access'&&/^[a-f0-9-]{36}$/.test(b.uid)&&sites.includes(b.site)&&['approved','revoked','pending'].includes(b.status)){
+          await api('/rest/v1/rpc/regrid_set_access',token,'POST',{target:b.uid,site_id:b.site,new_status:b.status});return json({});
+        }
+        if(b.op==='reset'&&typeof b.email==='string'&&b.email.length<=254){
+          // emails the user a password recovery code; they set a new password with "Forgot password?" on the sign-in page
+          await api('/auth/v1/recover',null,'POST',{email:b.email.trim()});return json({});
+        }
+        if(b.op==='answer'&&Number.isInteger(b.id)&&['open','answered','closed'].includes(b.status)&&(b.reply==null||(typeof b.reply==='string'&&b.reply.length<=4000))){
+          await api('/rest/v1/rpc/regrid_answer',token,'POST',{qid:b.id,answer:b.reply||'',new_status:b.status});return json({});
+        }
+        res.writeHead(400);return res.end('Invalid request.');
+      }
+      if(p==='/billing-admin'){
+        if(!await api('/rest/v1/rpc/regrid_admin',token,'POST',{})){res.writeHead(403);return res.end('Administrator required.')}
+        try{
+          if(b.op==='price'&&/^[a-z_]{2,40}$/.test(b.action)&&Number.isFinite(b.credits)&&b.credits>=0&&b.credits<=1e6)
+            await api('/rest/v1/rpc/regrid_set_price',token,'POST',{act:b.action,amount:b.credits});
+          else if(b.op==='switch'&&typeof b.on==='boolean')await api('/rest/v1/rpc/regrid_set_billing',token,'POST',{onoff:b.on});
+          else if(b.op==='grant'&&typeof b.email==='string'&&b.email.length<=254&&Number.isFinite(b.amount)&&Math.abs(b.amount)<=1e7&&b.amount!==0)
+            return json({balance:await api('/rest/v1/rpc/regrid_grant',token,'POST',{email_addr:b.email,amount:b.amount,why:typeof b.reason==='string'?b.reason.slice(0,200):null})});
+          else{res.writeHead(400);return res.end('Invalid request.')}
+        }catch(e){if(e.status===400){res.writeHead(400);return res.end('Not saved: check the email address or the amount.')}throw e}
+        return json({});
+      }
       if(p==='/operator-approval'){
         const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
         if(typeof b.plant!=='string'||!b.plant||b.plant.length>120||!email||email.length>254||![0,1,12].includes(b.months)){
@@ -156,6 +194,8 @@ http.createServer(async(req,res)=>{
       '/operator.js': ['operator.js', 'text/javascript'],
       '/account.js': ['account.js', 'text/javascript'],
       '/account.css': ['account.css', 'text/css'],
+      '/admin': ['admin.html', 'text/html'],
+      '/admin.js': ['admin.js', 'text/javascript'],
       '/renewable.webp': ['renewable.webp', 'image/webp']
     };
     if (Object.hasOwn(publicAsset,p)) {
@@ -183,6 +223,26 @@ http.createServer(async(req,res)=>{
         api('/rest/v1/regrid_operator_sheets?select=plant,label&order=updated_at.desc'+owner,token)
       ]);
       return json({approvals,plants});
+    }
+    if(p==='/my-queries')return json(await api('/rest/v1/regrid_queries?select=id,subject,message,status,reply,created_at,replied_at&order=created_at.desc&limit=50&user_id=eq.'+user.id,token));
+    if(p==='/admin-data'){
+      if(!admin){res.writeHead(403);return res.end('Administrator required.')}
+      const [users,queries,credits,prices,settings,summary]=await Promise.all([
+        api('/rest/v1/rpc/regrid_admin_users',token,'POST',{}),api('/rest/v1/rpc/regrid_admin_queries',token,'POST',{}),
+        api('/rest/v1/rpc/regrid_admin_credit_log',token,'POST',{}),api('/rest/v1/regrid_prices?select=action,label,credits&order=action',token),
+        api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token),api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:30})]);
+      return json({users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
+    }
+    if(p==='/billing'){
+      // the signed-in user's credits and recent use; the administrator also gets prices, the switch and usage per user
+      const [wallet,usage,prices,settings]=await Promise.all([
+        api('/rest/v1/regrid_credits?select=balance&user_id=eq.'+user.id,token),
+        api('/rest/v1/regrid_usage?select=action,detail,credits,at&order=at.desc&limit=20&user_id=eq.'+user.id,token),
+        api('/rest/v1/regrid_prices?select=action,label,credits&order=action',token),
+        api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token)]);
+      const out={balance:wallet[0]?.balance||0,usage,prices,billing:settings[0]?.value===true,admin};
+      if(admin)out.summary=await api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:+url.searchParams.get('days')||30});
+      return json(out);
     }
     if(p==='/me')return json({email:user.email,admin,access:await api('/rest/v1/regrid_access?user_id=eq.'+user.id,token),requests:admin?await api('/rest/v1/rpc/regrid_requests',token,'POST',{}):[]});
     const [,site,...parts]=p.split('/');

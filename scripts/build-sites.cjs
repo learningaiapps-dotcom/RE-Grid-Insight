@@ -77,10 +77,15 @@ for (const site of sites) {
     ? '<strong aria-current="page">' + escape(other.title) + '</strong>'
     : '<a href="' + siteUrl(other) + '">' + escape(other.title) + '</a>').join("") +
     (process.env.RE_GRID_DSM_URL === "/dsm/" ? '<a href="/">My sites</a>' : '<a href="https://re-grid-accounts.onrender.com/">Sign in</a>');
+  // portal copies only: tell the portal every 2 minutes that this signed-in user is active (Admin dashboard "online now")
+  const seen = process.env.RE_GRID_DSM_URL === "/dsm/" ? inline(`(function(){let off=false;const ping=()=>{if(off||document.hidden)return;
+fetch("/seen",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({site:${JSON.stringify(site.id)}})})
+.then(r=>{if(r.status===401||r.status===404)off=true}).catch(()=>{})};ping();setInterval(ping,120000);document.addEventListener("visibilitychange",ping)})();`) : "";
   if (site.id === "bess") {
     const bessPage = read("bess-operations.html")
       .replace("</head>", '<link rel="stylesheet" href="site-ui.css"></head>')
-      .replace("<body>", '<body><div class="grid-site">' + shellHeader(nav) + '</div>');
+      .replace("<body>", '<body><div class="grid-site">' + shellHeader(nav) + '</div>')
+      .replace("</body>", seen + "</body>");
     copyFileSync(path.join(root, "site-ui.css"), path.join(out, "site-ui.css"));
     writeFileSync(path.join(out, "index.html"), bessPage);
     mkdirSync(path.join(out, "vendor"), {recursive:true});
@@ -158,7 +163,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
   const start = inline(`
 const requestedTab = ${JSON.stringify(query)}[new URLSearchParams(location.search).get("task")];
 document.getElementById("t" + (siteTabs.includes(requestedTab) ? requestedTab : siteTabs[0])).click();
-`);
+`) + seen;
   const mobileLink = site.id === "forecast" ? '<a href="mobile.html">Mobile Lite</a>' : "";
   const siteTabsMarkup = site.tabs.map(id => {
     const [name, detail] = tools[id];
