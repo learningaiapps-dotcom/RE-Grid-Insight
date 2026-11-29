@@ -20,6 +20,8 @@ const sites = [
    groups:[{name:"DSM calculation", detail:"Your own data, before RPC publishes", tabs:[5,4]},
            {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[11,10,9,6]}]},
 ];
+// main address of the sign-in portal, which serves every site under /dsm/, /forecast/, /maps/ and /bess/
+const PORTAL = "https://re-grid-dsm.in";
 const introductions = {
   forecast: "Check 15-minute weather forecasts or refine generation estimates with your plant data.",
   maps: "Find transmission pooling stations and explore India's renewable energy plants.",
@@ -76,9 +78,9 @@ for (const site of sites) {
   const nav = sites.map(other => other === site
     ? '<strong aria-current="page">' + escape(other.title) + '</strong>'
     : '<a href="' + siteUrl(other) + '">' + escape(other.title) + '</a>').join("") +
-    (process.env.RE_GRID_DSM_URL === "/dsm/" ? '<a href="/">My sites</a>' : '<a href="https://re-grid-accounts.onrender.com/">Sign in</a>');
+    (process.env.RE_GRID_DSM_URL === "/dsm/" ? '<a href="/">My sites</a>' : '<a href="' + PORTAL + '/">Sign in</a>');
   // caution note on every page, with the Terms of Use & Disclaimer and the Privacy Notice (served by the sign-in portal)
-  const legal = process.env.RE_GRID_DSM_URL === "/dsm/" ? "" : "https://re-grid-accounts.onrender.com";
+  const legal = process.env.RE_GRID_DSM_URL === "/dsm/" ? "" : PORTAL;
   const caution = `<footer class="site-caution" role="note"><b>Caution:</b> data and results here are fetched online or read from published files and calculated by software, and can be incomplete or wrong. Check them yourself with the official sources before relying on them; RE Grid Insight is not responsible for decisions based on them. <a href="${legal}/terms" target="_blank" rel="noopener">Terms of Use &amp; Disclaimer</a> · <a href="${legal}/privacy" target="_blank" rel="noopener">Privacy Notice</a></footer>`;
   // portal copies only: tell the portal every 2 minutes that this signed-in user is active (Admin dashboard "online now")
   const seen = process.env.RE_GRID_DSM_URL === "/dsm/" ? inline(`(function(){let off=false;const ping=()=>{if(off||document.hidden)return;

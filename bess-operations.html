@@ -1067,7 +1067,7 @@ function refreshLive(){
   L.pending=false;const w=$('#liveWrap'),sx=w?w.scrollLeft:0,sy=w?w.scrollTop:0;route();const w2=$('#liveWrap');if(w2){w2.scrollLeft=sx;w2.scrollTop=sy}
   const pc=pendingAcks(liveRows()).length;if(S.team==='site'&&pc>L.lastPend&&opsDoc().issued)toast('New real-time change from HO — please acknowledge');L.lastPend=pc;
 }
-const operatorPortal = 'https://re-grid-accounts.onrender.com';
+const operatorPortal = 'https://re-grid-dsm.in';
 let operatorSyncKey='', operatorLast='', operatorBusy=false, operatorShared=false;
 const inOperatorPortal = () => location.pathname.startsWith('/bess/');
 const operatorQuery = () => new URLSearchParams({plant:S.plant,day:S.liveDate});
