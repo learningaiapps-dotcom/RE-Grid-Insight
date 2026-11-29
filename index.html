@@ -611,7 +611,28 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-pill[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 <h1>QCA performance comparison</h1>
-<p class="sub">Compare forecasting agencies (QCAs) on the same plant and the same period: who costs you the least DSM per unit generated, whether each one schedules too high or too low, and in which bands its deviations fall. Files are processed in this browser only.</p>
+<p class="sub">Compare forecasting agencies (QCAs): who pays the least DSM per MW, whether each one schedules too high or too low, and in which bands its deviations fall.</p>
+<div class="tabs" style="margin-bottom:12px"><button type="button" id="qc_m1" class="on">Compare published QCAs</button><button type="button" id="qc_m2">Compare QCAs on my own plant (upload schedules)</button></div>
+<div id="qc_mode1">
+<div class="card">
+  <b>1 · Choose the QCAs (2 to 6)</b>
+  <p class="note" style="margin:4px 0 8px">QCAs from the published RPC data (NRPC, WRPC, SRPC). Each QCA is compared on its own pooled schedule and actual generation.</p>
+  <div class="row">
+    <label class="f" style="flex:0 1 170px">Region<select id="qp_reg"><option value="">All regions</option><option>NRPC</option><option>WRPC</option><option>SRPC</option></select></label>
+    <label class="f" style="flex:1 1 260px">DSM method for all QCAs<select id="qp_rule"></select></label>
+    <label class="f" style="flex:0 1 170px">From date<input id="qp_from" type="date"></label>
+    <label class="f" style="flex:0 1 170px">To date<input id="qp_to" type="date"></label>
+  </div>
+  <p class="note" style="margin:4px 0 0" id="qp_rng">Tick the QCAs to see the dates with published data.</p>
+  <style>#qp_list h4{margin:12px 0 4px;font-size:14px}#qp_list .qp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 16px}#qp_list label{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}#qp_list input{flex:none;width:17px;height:17px;margin:2px 0 0}</style>
+  <div id="qp_list" style="margin-top:4px"></div>
+  <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="qp_common" checked> Only dates every chosen QCA has (fair comparison)</label>
+</div>
+<div class="tools"><button type="button" id="qp_go">Compare QCAs</button><span id="qp_msg" class="note" role="status"></span></div>
+<div id="qp_res"></div>
+</div>
+<div id="qc_mode2" class="hide">
+<p class="note" style="margin:0 0 10px">Compare forecasting agencies on the same plant and the same period, using schedule files from each QCA. Files are processed in this browser only.</p>
 
 <div class="card">
   <h2 style="margin:0 0 10px;font-size:17px">1 · Plant, period and band rule</h2>
@@ -667,6 +688,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <button type="button" class="alt" id="qc_pdf">Print / save as PDF</button>
   </div>
   <div id="qc_res"></div>
+</div>
 </div>
 </div>
 <div id="p10" class="hide">
@@ -4237,7 +4259,8 @@ drawList();
   const lakh=v=>(v/1e5).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
   const PAL=["#0f766e","#c2410c","#7c3aed","#2563eb","#b45309","#be185d"];
   const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
-  const S={rows:[],cache:new Map(),out:[],freq:[],last:null,charts:[]};
+  const S={rows:[],cache:new Map(),out:[],freq:[],last:null,charts:[],chartsBy:{}};
+  const CH=P=>P==="pc"?S.charts:(S.chartsBy[P]=S.chartsBy[P]||[]);
   const msg=(id,t,bad)=>{g(id).textContent=t;g(id).className="note"+(bad?" err":"")};
 
   /* ---------- saved uploads (TRAS down, frequency) in this browser ---------- */
@@ -4288,13 +4311,13 @@ drawList();
   const dspan=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;
   window.pubRange=(fromId,toId,noteId,ps)=>{
     const f=g(fromId),t=g(toId),n=g(noteId);ps=ps.filter(p=>p&&p.first&&p.last);
-    if(!ps.length){for(const x of [f,t]){x.min="";x.max=""}n.textContent=ps.length===0&&noteId==="pc_rng"?"Choose the plants to see the dates with published data.":"Choose a plant to see the dates with published data.";return}
+    if(!ps.length){for(const x of [f,t]){x.min="";x.max=""}n.textContent=ps.length===0&&noteId==="pc_rng"?"Choose the plants to see the dates with published data.":(noteId==="qp_rng"?"Tick the QCAs to see the dates with published data.":"Choose a plant to see the dates with published data.");return}
     const lo=ps.map(p=>p.first).sort()[0],hi=ps.map(p=>p.last).sort().pop();
     const cLo=ps.map(p=>p.first).sort().pop(),cHi=ps.map(p=>p.last).sort()[0];
     for(const x of [f,t]){x.min=lo;x.max=hi;if(x.value&&(x.value<lo||x.value>hi))x.value=""}
     const one=p=>{const span=dspan(p.first,p.last);return `${p.first} to ${p.last}`+(p.dates&&p.dates<span?` (data on ${p.dates} of ${span} days)`:"")};
     n.textContent=ps.length===1?`Published data available: ${one(ps[0])}. Leave the dates empty to use all of it.`
-      :`Published data available: ${lo} to ${hi}`+(cLo<=cHi?`; every chosen plant has data from ${cLo} to ${cHi}.`:"; the chosen plants have no dates in common.")+" Leave the dates empty to use all of it.";
+      :`Published data available: ${lo} to ${hi}`+(cLo<=cHi?`; every chosen ${noteId==="qp_rng"?"QCA":"plant"} has data from ${cLo} to ${cHi}.`:"; the chosen plants have no dates in common.")+" Leave the dates empty to use all of it.";
   };
   const rowPlants=()=>{const all=window.REHIST?REHIST.plants():[];return S.rows.filter(r=>r.key).map(r=>all.find(p=>p.key===r.key))};
   const p2Plant=()=>[(window.REHIST?REHIST.plants():[]).find(p=>p.key===g("pc_p2").value)];
@@ -4436,7 +4459,7 @@ drawList();
     if(!p)throw new Error(`row ${i+1}: choose a plant`);
     let res=S.cache.get(r.key);if(!res){res=await REHIST.load(r.key);S.cache.set(r.key,res)}
     const built=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");
-    const from=g("pc_from").value,to=g("pc_to").value;
+    const from=r.from!=null?r.from:g("pc_from").value,to=r.to!=null?r.to:g("pc_to").value;
     if(from&&to&&to<from)throw new Error("the To date is before the From date");
     const days=built.days.filter(d=>(!from||d.date>=from)&&(!to||d.date<=to));
     return {i,r,p,days};
@@ -4452,7 +4475,7 @@ drawList();
     if(!(ppa>0)&&days.some(d=>d.rows.some(x=>!(x.p>0)&&x.a!==x.s)))throw new Error(`${p.plant}: its data has no rate; enter “Rate for plants without a rate” under More options`);
     const outs=S.out.filter(o=>matches(o,p));
     const fq=new Map();S.freq.forEach(([d,b,reg,pl,bay,f])=>{if((!reg||reg===p.region)&&norm(pl)===norm(p.plant)){const k=d+"|"+b,a=fq.get(k)||[0,0];a[0]+=f;a[1]++;fq.set(k,a)}});
-    const T={pay:0,recv:0,eAct:0,avcSum:0,avcN:0,days:days.length,blocks:0,down:0,dPay:0,dRecv:0,fN:0,fSum:0,against:0,againstNet:0,bands:null,labels:null,daily:[],hourNet:Array(24).fill(0),hourDev:Array(24).fill(0),hourN:Array(24).fill(0),hourF:Array(24).fill(0),hourFN:Array(24).fill(0)};
+    const T={eSch:0,overN:0,underN:0,devPct:0,devN:0,pay:0,recv:0,eAct:0,avcSum:0,avcN:0,days:days.length,blocks:0,down:0,dPay:0,dRecv:0,fN:0,fSum:0,against:0,againstNet:0,bands:null,labels:null,daily:[],hourNet:Array(24).fill(0),hourDev:Array(24).fill(0),hourN:Array(24).fill(0),hourF:Array(24).fill(0),hourFN:Array(24).fill(0)};
     for(const d of days){
       const cfg=rpcRuleConfig(r.rule,r.type,d.date);
       if(!cfg)throw new Error(`${ruleName(r.rule)} has no settings for ${d.date}; change the dates or the method`);
@@ -4461,7 +4484,7 @@ drawList();
       const d0=dayMin(d.date);let dn=0,dnEx=0;
       c.blocks.forEach((b,j)=>{
         const net=b.pay-b.recv,down=outs.some(o=>o.from<d0+(j+1)*15&&o.to>d0+j*15),h=Math.floor(j/4),fk=fq.get(d.date+"|"+(j+1));
-        T.blocks++;T.pay+=b.pay;T.recv+=b.recv;T.eAct+=b.a*.25;if(b.avc>0){T.avcSum+=b.avc;T.avcN++}dn+=net;
+        T.blocks++;T.eSch+=b.s*.25;if(b.s>b.a)T.overN++;else if(b.s<b.a)T.underN++;if(b.avc>0){T.devPct+=Math.abs(b.dev)/b.avc*100;T.devN++}T.pay+=b.pay;T.recv+=b.recv;T.eAct+=b.a*.25;if(b.avc>0){T.avcSum+=b.avc;T.avcN++}dn+=net;
         if(down){T.down++;T.dPay+=b.pay;T.dRecv+=b.recv}else dnEx+=net;
         const bj=bandOf(b);if(bj>=0&&T.bands[bj]){T.bands[bj].n++;T.bands[bj].net+=net}
         T.hourNet[h]+=net;T.hourDev[h]+=b.avc>0?Math.abs(b.dev)/b.avc*100:0;T.hourN[h]++;
@@ -4495,58 +4518,81 @@ drawList();
     g("pc_go").disabled=false;
   };
 
+  // used by the QCA comparison tab (published QCAs): same calculation, results shown there
+  window.PCRUN=async({keys,rule,from,to,common,P,word,note})=>{
+    CH(P).forEach(c=>c.destroy());CH(P).length=0;
+    if(!S.out.length)S.out=(await get("outages"))||[];
+    if(!g("pc_rate").value)g("pc_rate").value=(g("dppa")&&+g("dppa").value>0?+g("dppa").value:2.5).toFixed(2);if(!S.freq.length)S.freq=(await get("freq"))||[];
+    const all=REHIST.plants(),rows=keys.map(k=>({key:k,rule,type:guessType(k),avc:"",ppa:"",from,to}));
+    const srs=[];for(const [i,r] of rows.entries()){note&&note(`Loading ${i+1} of ${rows.length}: ${(all.find(p=>p.key===r.key)||{}).plant||r.key}`);srs.push(await series(r,i))}
+    const sets=srs.map(s=>new Set(s.days.map(d=>d.date)));
+    const keepAll=common?new Set([...sets[0]].filter(d=>sets.every(x=>x.has(d)))):null;
+    if(common&&!keepAll.size)throw new Error("these QCAs have no dates in common. Untick “Only dates every QCA has”, or choose other dates.");
+    note&&note("Calculating…");await new Promise(r=>setTimeout(r,20));
+    const res=srs.map((s,k)=>({...s,T:settle(s,keepAll||sets[k])}));
+    render(res,keepAll,P,word);return {res,keep:keepAll};
+  };
+  window.PCRULES=()=>rules().map(r=>({id:r.id,name:ruleName(r.id)}));
+
   /* ---------- results ---------- */
   const label=s=>s.p.plant;
   const dot=s=>`<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${PAL[s.i%PAL.length]};margin-right:6px"></span>`;
-  function render(res,keep){
+  function render(res,keep,P="pc",word="plant"){
+    const W=word,Wc=W==="plant"?"Plant":W;
     const anyDown=res.some(s=>s.T.down),anyF=res.some(s=>s.T.fN);
     const best=res.filter(s=>s.T.perMWday!=null).reduce((a,b)=>!a||b.T.perMWday<a.T.perMWday?b:a,null);
     const maxB=Math.max(...res.map(s=>s.T.bands.length));
-    g("pc_res").innerHTML=`<div class="card">
-      <h2 style="margin:0 0 6px;font-size:17px">Which plant pays the least DSM?</h2>
-      <p class="note" style="margin:0 0 8px">Method: ${esc(ruleName(res[0].r.rule))}. Positive = the plant pays. “Per MW per day” lets plants of different sizes compare fairly.</p>
+    g(P+"_res").innerHTML=`<div class="card">
+      <h2 style="margin:0 0 6px;font-size:17px">Which ${W} pays the least DSM?</h2>
+      <p class="note" style="margin:0 0 8px">Method: ${esc(ruleName(res[0].r.rule))}. Positive = the ${W} pays. “Per MW per day” lets ${W}s of different sizes compare fairly.</p>
       ${best?`<p style="margin:0 0 8px">Lowest DSM cost per MW: ${dot(best)}<b>${esc(label(best))}</b>, ₹ ${inr(best.T.perMWday)} per MW per day.</p>`:""}
-      <div class="scroll" style="max-height:none"><table><thead><tr><th>Plant</th><th>Region</th><th>Days</th><th>Capacity (MW)</th><th>Net DSM (₹ lakh)</th><th>₹ per MW per day</th><th>₹ per MWh generated</th>${anyDown?"<th>TRAS down blocks</th><th>₹ per MW per day without TRAS down</th>":""}</tr></thead><tbody>
+      <div class="scroll" style="max-height:none"><table><thead><tr><th>${Wc}</th><th>Region</th><th>Days</th><th>Capacity (MW)</th><th>Net DSM (₹ lakh)</th><th>₹ per MW per day</th><th>₹ per MWh generated</th>${anyDown?"<th>TRAS down blocks</th><th>₹ per MW per day without TRAS down</th>":""}</tr></thead><tbody>
       ${res.map(s=>{const T=s.T;return `<tr><td style="text-align:left">${dot(s)}${esc(label(s))}</td><td>${s.p.region}</td><td>${T.days}</td><td>${inr(T.avc,1)}</td><td>${lakh(T.net)}</td><td><b>${T.perMWday==null?"–":inr(T.perMWday)}</b></td><td>${T.perMWh==null?"–":inr(T.perMWh,1)}</td>${anyDown?`<td>${inr(T.down)}</td><td>${T.perMWdayEx==null?"–":inr(T.perMWdayEx)}</td>`:""}</tr>`}).join("")}
       </tbody></table></div>
       ${res.some(s=>s.T.fillP||s.T.fillV)?`<p class="note" style="margin:6px 0 0">Filled gaps: ${res.filter(s=>s.T.fillP||s.T.fillV).map(s=>`${esc(s.p.plant)}: ${[s.T.fillP?`${inr(s.T.fillP.n)} block(s) without a rate used ₹ ${s.T.fillP.v.toFixed(2)}/kWh`:"",s.T.fillV?`${inr(s.T.fillV.n)} block(s) without AvC used ${inr(s.T.fillV.v,1)} MW`:""].filter(Boolean).join(" and ")}`).join("; ")} (the plant's typical value, or “Rate for plants without a rate” under More options when the data has none).</p>`:""}
       ${anyDown?`<p class="note" style="margin:6px 0 0">“Without TRAS down” leaves out the blocks when the plant was backed down under TRAS.</p>`:""}
     </div>
+    ${W==="QCA"?`<div class="card">
+      <h2 style="margin:0 0 6px;font-size:17px">Does each QCA schedule too high or too low?</h2>
+      <p class="note" style="margin:0 0 8px">Scheduled vs actual energy over the same blocks. A positive bias means the QCA scheduled more than was generated (over-scheduling).</p>
+      <div class="scroll" style="max-height:none"><table><thead><tr><th>QCA</th><th>Scheduled (MWh)</th><th>Actual (MWh)</th><th>Bias (%)</th><th>Blocks over-scheduled</th><th>Blocks under-scheduled</th><th>Average deviation (% of AvC)</th></tr></thead><tbody>
+      ${res.map(s=>{const T=s.T,n=T.overN+T.underN||1;return `<tr><td style="text-align:left">${dot(s)}${esc(label(s))}</td><td>${inr(T.eSch)}</td><td>${inr(T.eAct)}</td><td><b>${T.eAct>0?((T.eSch-T.eAct)/T.eAct*100).toFixed(1):"–"}</b></td><td>${inr(T.overN)} (${(T.overN/n*100).toFixed(0)}%)</td><td>${inr(T.underN)} (${(T.underN/n*100).toFixed(0)}%)</td><td>${T.devN?(T.devPct/T.devN).toFixed(1):"–"}</td></tr>`}).join("")}
+      </tbody></table></div></div>`:""}
     <div class="card">
       <h2 style="margin:0 0 6px;font-size:17px">How big were the deviations?</h2>
       <p class="note" style="margin:0 0 8px">Blocks in each deviation band and the DSM from them (₹ lakh). Small deviations fall in band 1; band ${maxB} is the costly one.</p>
-      <div class="scroll" style="max-height:none"><table><thead><tr><th>Plant</th>${Array.from({length:maxB},(_,j)=>`<th>Band ${j+1} blocks</th><th>Band ${j+1} net (₹ lakh)</th>`).join("")}</tr></thead><tbody>
+      <div class="scroll" style="max-height:none"><table><thead><tr><th>${Wc}</th>${Array.from({length:maxB},(_,j)=>`<th>Band ${j+1} blocks</th><th>Band ${j+1} net (₹ lakh)</th>`).join("")}</tr></thead><tbody>
       ${res.map(s=>`<tr><td style="text-align:left">${dot(s)}${esc(label(s))}</td>${Array.from({length:maxB},(_,j)=>{const b=s.T.bands[j];return b?`<td>${inr(b.n)} <span class="note">(${s.T.labels[j]})</span></td><td>${lakh(b.net)}</td>`:"<td>–</td><td>–</td>"}).join("")}</tr>`).join("")}
       </tbody></table></div>
     </div>
     <div class="card">
       <h2 style="margin:0 0 6px;font-size:17px">DSM day by day</h2>
-      ${anyDown?`<div class="tools" style="margin-bottom:6px"><label class="note"><input type="checkbox" id="pc_ex"> Leave out TRAS down blocks in this chart</label></div>`:""}
-      <div class="chartbox" style="height:300px"><canvas id="pc_cd"></canvas></div>
+      ${anyDown?`<div class="tools" style="margin-bottom:6px"><label class="note"><input type="checkbox" id="${P}_ex"> Leave out TRAS down blocks in this chart</label></div>`:""}
+      <div class="chartbox" style="height:300px"><canvas id="${P}_cd"></canvas></div>
     </div>
     <div class="card">
       <h2 style="margin:0 0 6px;font-size:17px">Which hours cost the most?</h2>
       <p class="note" style="margin:0 0 8px">Average day${anyF?". The dotted line is the average frequency from your bay-wise data":""}.</p>
-      <div class="chartbox" style="height:300px"><canvas id="pc_ch"></canvas></div>
+      <div class="chartbox" style="height:300px"><canvas id="${P}_ch"></canvas></div>
     </div>
     ${anyF?`<div class="card">
       <h2 style="margin:0 0 6px;font-size:17px">Frequency (bay-wise data)</h2>
       <p class="note" style="margin:0 0 8px">Against the grid = under-injection while frequency is below 49.97 Hz, or over-injection while it is above 50.03 Hz.</p>
-      <div class="scroll" style="max-height:none"><table><thead><tr><th>Plant</th><th>Blocks with frequency</th><th>Average frequency (Hz)</th><th>Blocks deviating against the grid</th><th>Net DSM in those blocks (₹ lakh)</th></tr></thead><tbody>
+      <div class="scroll" style="max-height:none"><table><thead><tr><th>${Wc}</th><th>Blocks with frequency</th><th>Average frequency (Hz)</th><th>Blocks deviating against the grid</th><th>Net DSM in those blocks (₹ lakh)</th></tr></thead><tbody>
       ${res.map(s=>`<tr><td style="text-align:left">${dot(s)}${esc(label(s))}</td><td>${inr(s.T.fN)}</td><td>${s.T.fN?(s.T.fSum/s.T.fN).toFixed(3):"–"}</td><td>${inr(s.T.against)}${s.T.fN?` (${(s.T.against/s.T.fN*100).toFixed(1)}%)`:""}</td><td>${lakh(s.T.againstNet)}</td></tr>`).join("")}
       </tbody></table></div></div>`:""}`;
     if(typeof Chart==="undefined")return;
     const ds=(f,extra={})=>res.map(s=>({label:label(s),data:f(s),borderColor:PAL[s.i%PAL.length],backgroundColor:PAL[s.i%PAL.length],borderWidth:2,pointRadius:0,tension:.15,...extra}));
     const opt=(title,y,more={})=>({responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{title:{display:true,text:title}},scales:{y:{title:{display:true,text:y}},...more}});
     const dates=[...new Set(res.flatMap(s=>s.T.daily.map(d=>d.date)))].sort();
-    const dayChart=ex=>new Chart(g("pc_cd"),{type:"line",data:{labels:dates,datasets:ds(s=>{const m=new Map(s.T.daily.map(d=>[d.date,d]));return dates.map(dt=>{const d=m.get(dt);return d&&s.T.avc>0?+((ex?d.netEx:d.net)/s.T.avc).toFixed(2):null})},{spanGaps:false})},options:opt(`Net DSM per MW per day${ex?" (without TRAS down blocks)":""} (₹, positive = plant pays)`,"₹ per MW",{x:{ticks:{maxTicksLimit:14}}})});
-    let dc=dayChart(false);S.charts.push(dc);
-    if(g("pc_ex"))g("pc_ex").onchange=e=>{dc.destroy();S.charts=S.charts.filter(c=>c!==dc);dc=dayChart(e.target.checked);S.charts.push(dc)};
+    const dayChart=ex=>new Chart(g(P+"_cd"),{type:"line",data:{labels:dates,datasets:ds(s=>{const m=new Map(s.T.daily.map(d=>[d.date,d]));return dates.map(dt=>{const d=m.get(dt);return d&&s.T.avc>0?+((ex?d.netEx:d.net)/s.T.avc).toFixed(2):null})},{spanGaps:false})},options:opt(`Net DSM per MW per day${ex?" (without TRAS down blocks)":""} (₹, positive = plant pays)`,"₹ per MW",{x:{ticks:{maxTicksLimit:14}}})});
+    let dc=dayChart(false);CH(P).push(dc);
+    if(g(P+"_ex"))g(P+"_ex").onchange=e=>{dc.destroy();{const L=CH(P),k=L.indexOf(dc);if(k>=0)L.splice(k,1)}dc=dayChart(e.target.checked);CH(P).push(dc)};
     const hrs=Array.from({length:24},(_,h)=>String(h).padStart(2,"0")+":00");
     const hourDs=ds(s=>s.T.hourNet.map((v,h)=>s.T.hourN[h]&&s.T.avc>0?+(v/s.T.avc/(s.T.hourN[h]/4)).toFixed(2):null));
     const fAll=hrs.map((_,h)=>{let a=0,n=0;res.forEach(s=>{a+=s.T.hourF[h];n+=s.T.hourFN[h]});return n?+(a/n).toFixed(3):null});
     if(anyF)hourDs.push({label:"Average frequency (Hz)",data:fAll,borderColor:"#64748b",backgroundColor:"#64748b",borderDash:[4,4],borderWidth:1.5,pointRadius:0,yAxisID:"f"});
-    S.charts.push(new Chart(g("pc_ch"),{type:"line",data:{labels:hrs,datasets:hourDs},options:opt("Net DSM per MW in each hour of an average day (₹, positive = plant pays)","₹ per MW per hour",anyF?{f:{position:"right",title:{display:true,text:"Hz"},grid:{drawOnChartArea:false}}}:{})}));
+    CH(P).push(new Chart(g(P+"_ch"),{type:"line",data:{labels:hrs,datasets:hourDs},options:opt("Net DSM per MW in each hour of an average day (₹, positive = plant pays)","₹ per MW per hour",anyF?{f:{position:"right",title:{display:true,text:"Hz"},grid:{drawOnChartArea:false}}}:{})}));
   }
 
   g("pc_dl").onclick=()=>{
@@ -4556,6 +4602,55 @@ drawList();
     res.forEach(s=>{const T=s.T;t+=[s.p.plant,s.p.region,ruleName(s.r.rule),s.r.type,T.days,T.avc.toFixed(2),T.eAct.toFixed(2),T.pay.toFixed(2),T.recv.toFixed(2),T.net.toFixed(2),T.perMWday==null?"":T.perMWday.toFixed(2),T.perMWh==null?"":T.perMWh.toFixed(2),T.down,T.netEx.toFixed(2),T.perMWdayEx==null?"":T.perMWdayEx.toFixed(2),
       ...Array.from({length:maxB},(_,j)=>T.bands[j]?[T.bands[j].n,T.bands[j].net.toFixed(2)]:["",""]).flat(),T.fN,T.fN?(T.fSum/T.fN).toFixed(3):"",T.against,T.againstNet.toFixed(2)].map(v=>q(String(v))).join(",")+"\n"});
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+t],{type:"text/csv"}));a.download="Plant_performance_comparison.csv";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  };
+})();
+</script>
+<script id="kd-qcapub">
+// ===== QCA comparison: published QCAs (stored history), compared with the plant comparison engine =====
+(function(){
+  const g=id=>document.getElementById(id);
+  if(!g("qp_list"))return;
+  const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const msg=(t,bad)=>{g("qp_msg").textContent=t;g("qp_msg").className="note"+(bad?" err":"")};
+  const QCAS={
+    NRPC:["EESPL QCA BHADLA-1","EESPL QCA BHADLA-2","EESPL QCA Bhadla-III","EESPL QCA BIKANER-1","EESPL QCA BIKANER-2","EESPL_QCA_Fatehgarh 4","MAL_QCA_Fatehgarh1","MAL_QCA_Fatehgarh2","MAL_QCA_Fatehgarh3","Manikaran QCA  Bhadla-II","AREH5 QCA FATEHGARH 2"],
+    WRPC:["AREH5L_KHAVDAPS1_QCA","AREH5L_KHAVDAPS3_QCA","MANIKARAN_BHACHAU_QCA","MANIKARAN_BHUJ1_QCA","MANIKARAN_BHUJ2_QCA","MANIKARAN_JAM_KHAMBHALIYA_QCA","MANIKARAN_KALLAM_QCA","MANIKARAN_KHAVDAPS2_QCA","RECONNECT_NEEMUCH_QCA","MANIKARAN_RADHANESDA_QCA","MANIKARAN_PACHORA_QCA"],
+    SRPC:["hc_mal_anp_qca8","hc_mal_karur_qca1","hc_mal_koppal_qca3","hc_mal_tuticorin_qca_s","hc_mal_tuticorin_qca6","hc_res_pvg_qca5","mal_karur_qca1","mal_anp_qca8","mal_koppal_qca3","mal_tuticorin_qca_s","mal_tuticorin_qca6","res_pvg_qca5"]};
+  const n=x=>String(x).toLowerCase().replace(/\s+/g," ").trim();
+  let picked=new Set(),started=false;
+  const qcas=()=>{const all=window.REHIST?REHIST.plants():[];const out=[];
+    for(const R of Object.keys(QCAS))for(const name of QCAS[R]){const p=all.find(x=>x.region===R&&n(x.plant)===n(name));if(p)out.push(p)}return out};
+  const chosen=()=>qcas().filter(p=>picked.has(p.key));
+  function draw(){
+    const reg=g("qp_reg").value,list=qcas().filter(p=>!reg||p.region===reg);
+    const regs=[...new Set(list.map(p=>p.region))];
+    g("qp_list").innerHTML=list.length?regs.map(R=>`<h4>${R}</h4><div class="qp-g">${list.filter(p=>p.region===R).map(p=>`<label><input type="checkbox" data-k="${esc(p.key)}"${picked.has(p.key)?" checked":""}><span><b>${esc(p.plant)}</b><br><span class="note">${p.first} to ${p.last}</span></span></label>`).join("")}</div>`).join(""):`<p class="note">No published QCA data found.</p>`;
+    if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen());
+  }
+  g("qp_list").addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;
+    if(e.target.checked){if(picked.size>=6){e.target.checked=false;return msg("Up to 6 QCAs can be compared at once.",true)}picked.add(k)}else picked.delete(k);
+    msg("");if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen())});
+  g("qp_reg").onchange=draw;
+  async function start(){
+    if(started)return;started=true;
+    if(window.REHIST)await REHIST.ready();
+    const rs=window.PCRULES?PCRULES():[];g("qp_rule").innerHTML=rs.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+    draw();
+  }
+  g("t9").addEventListener("click",start);
+  if(!g("p9").classList.contains("hide"))start();
+  const mode=m=>[1,2].forEach(i=>{g("qc_m"+i).classList.toggle("on",i===m);g("qc_mode"+i).classList.toggle("hide",i!==m)});
+  g("qc_m1").onclick=()=>mode(1);g("qc_m2").onclick=()=>mode(2);
+  g("qp_go").onclick=async()=>{
+    const keys=chosen().map(p=>p.key);
+    if(keys.length<2)return msg("Tick at least 2 QCAs to compare.",true);
+    const from=g("qp_from").value,to=g("qp_to").value;if(from&&to&&to<from)return msg("The To date is before the From date.",true);
+    g("qp_go").disabled=true;
+    try{const r=await PCRUN({keys,rule:g("qp_rule").value,from,to,common:g("qp_common").checked,P:"qp",word:"QCA",note:t=>msg(t)});
+      msg(`Compared ${r.res.length} QCAs${r.keep?` on the ${r.keep.size} day(s) they all have`:""}.`);
+      g("qp_res").scrollIntoView({behavior:"smooth",block:"start"})}
+    catch(x){msg("Could not compare: "+x.message,true);g("qp_res").innerHTML=""}
+    g("qp_go").disabled=false;
   };
 })();
 </script>
