@@ -89,10 +89,12 @@ fetch("/seen",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"
   if (site.id === "bess") {
     const bessPage = read("bess-operations.html")
       .replace("</head>", '<link rel="stylesheet" href="site-ui.css"></head>')
-      .replace("<body>", '<body><div class="grid-site">' + shellHeader(nav) + '</div>')
-      .replace("</body>", '<div class="grid-site">' + caution + '</div>' + seen + "</body>");
+      .replace("<body>", '<body><div class="grid-site">' + shellHeader(nav) + '</div>');
+
     copyFileSync(path.join(root, "site-ui.css"), path.join(out, "site-ui.css"));
-    writeFileSync(path.join(out, "index.html"), bessPage);
+    // insert before the LAST </body>: the page's scripts also contain "</body>" inside report templates
+    const end = bessPage.lastIndexOf("</body>");
+    writeFileSync(path.join(out, "index.html"), bessPage.slice(0, end) + '<div class="grid-site">' + caution + '</div>' + seen + bessPage.slice(end));
     mkdirSync(path.join(out, "vendor"), {recursive:true});
     for (const asset of ["vendor/chart.umd.min.js","vendor/xlsx.full.min.js","vendor/jspdf.umd.min.js","vendor/jspdf.plugin.autotable.min.js"])
       copyFileSync(path.join(root, asset), path.join(out, asset));
