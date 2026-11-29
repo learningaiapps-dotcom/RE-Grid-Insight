@@ -294,7 +294,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <div><b>Capacity by plant type</b> <span class="note">MW. "Mixed" = a QCA pool of several types.</span><div class="re-bars" id="re_type" style="margin-top:6px"></div></div>
  </div>
  <div style="margin-top:14px"><b>Plants</b> <span class="note">Own capacity is "in group" where the RLDC gives capacity only for the QCA pool.</span>
-  <div class="row" style="margin:6px 0"><select id="re_via" style="max-width:300px"></select><select id="re_typ" style="max-width:220px"></select><span class="note" id="re_cnt"></span><button class="alt" id="re_csv">Download CSV</button></div>
+  <div class="row" style="margin:6px 0"><input id="re_q" type="search" placeholder="Search plant or reporting group" style="max-width:260px"><select id="re_via" style="max-width:300px"></select><select id="re_typ" style="max-width:220px"></select><span class="note" id="re_cnt"></span><button class="alt" id="re_csv">Download CSV</button></div>
   <div class="re-tw"><table><thead><tr><th>Plant</th><th>State</th><th>District</th><th>Site</th><th>Developer</th><th>Type</th><th>Own capacity<br><span class="u">(MW)</span></th><th>Reports via</th><th>Region</th><th>Location</th></tr></thead><tbody id="re_rows"></tbody></table></div>
  </div>
 </div>
@@ -5571,7 +5571,7 @@ let poolLoaded=false;document.getElementById("t7").addEventListener("click",()=>
   const tag=(t,a={},kids=[])=>{const e=document.createElement(t);for(const k in a){if(k==="text")e.textContent=a[k];else if(k==="style")e.style.cssText=a[k];else if(k.startsWith("on"))e[k]=a[k];else e.setAttribute(k,a[k])}kids.forEach(k=>e.append(k));return e};
   function load(){
     if(D)return;
-    D={plants:csv(txt("re_d_plants")).map(r=>(["Assumed","From name only"].includes(r["Location confidence"])&&(r["Location confidence"]="Not confirmed"),r)),capacity:csv(txt("re_d_capacity")),regions:csv(txt("re_d_regions")),profile:csv(txt("re_d_profile")),map:JSON.parse(txt("re_d_map"))};
+    D={plants:csv(txt("re_d_plants")).map(r=>(["Assumed","From name only","From reporting group","State only","District as listed in project records","From user","From SRLDC list"].includes(r["Location confidence"])&&(r["Location confidence"]="Not confirmed"),r)),capacity:csv(txt("re_d_capacity")),regions:csv(txt("re_d_regions")),profile:csv(txt("re_d_profile")),map:JSON.parse(txt("re_d_map"))};
     // Single-plant capacity records can use the latest district in the plant table.
     const plantKey=(row,name)=>JSON.stringify([row.Region,row.State,name]);
     const districts=new Map();
@@ -5626,13 +5626,17 @@ let poolLoaded=false;document.getElementById("t7").addEventListener("click",()=>
     const cp=D.capacity.filter(inS);
     bars($e("re_dist"),sum(cp,"District").slice(0,25),"District","MW",r=>r.District==="Not confirmed"?"var(--line)":"var(--accent)");
     bars($e("re_type"),sum(cp,"Type"),"Type","MW",r=>TC[Math.max(0,TYPES.indexOf(r.Type))]);
-    const pick=(el,field,all,key)=>{const vals=[...new Set(D.plants.filter(inS).map(r=>r[field]||(field==="Reports via"?"(reports on its own)":"Not confirmed")))].sort();
+    const pick=(el,field,all,key)=>{const vals=[...new Set(D.plants.filter(inS).filter(r=>field!=="Reports via"||hit(r)).map(r=>r[field]||(field==="Reports via"?"(reports on its own)":"Not confirmed")))].sort();
       el.replaceChildren(tag("option",{value:"",text:all}),...vals.map(v=>tag("option",{value:v,text:v})));if(!vals.includes(SEL[key]))SEL[key]="";el.value=SEL[key];el.onchange=()=>{SEL[key]=el.value;rows()}};
     pick($e("re_via"),"Reports via","All reporting groups","via");pick($e("re_typ"),"Type","All types","type");rows();
   }
   let shown=[];
+  // search box: part of a plant name, reporting group (QCA), site or developer
+  const hit=r=>{const q=($e("re_q").value||"").trim().toLowerCase();return !q||[r.Station,r["Reports via"],r.Site,r.Owner].some(v=>String(v||"").toLowerCase().includes(q))};
+  $e("re_q").addEventListener("input",()=>{const el=$e("re_via"),vals=[...new Set(D.plants.filter(r=>inS(r)&&hit(r)).map(r=>r["Reports via"]||"(reports on its own)"))].sort();
+    el.replaceChildren(tag("option",{value:"",text:"All reporting groups"}),...vals.map(v=>tag("option",{value:v,text:v})));if(!vals.includes(SEL.via))SEL.via="";el.value=SEL.via;rows()});
   function rows(){
-    shown=D.plants.filter(r=>inS(r)&&(!SEL.via||(r["Reports via"]||"(reports on its own)")===SEL.via)&&(!SEL.type||r.Type===SEL.type)).sort((a,b)=>(a.State||"").localeCompare(b.State||"")||capOf(b)-capOf(a));
+    shown=D.plants.filter(r=>inS(r)&&hit(r)&&(!SEL.via||(r["Reports via"]||"(reports on its own)")===SEL.via)&&(!SEL.type||r.Type===SEL.type)).sort((a,b)=>(a.State||"").localeCompare(b.State||"")||capOf(b)-capOf(a));
     $e("re_rows").replaceChildren(...shown.map(r=>{const c=r["Capacity MW"]===""?(r["Reports via"]?"in group":"no data"):fmt(r["Capacity MW"]);
       return tag("tr",{},[r.Station,r.State,r.District,r.Site,r.Owner,r.Type,c,r["Reports via"],r.Region,r["Location confidence"]].map((v,i)=>tag("td",{text:v||"",class:i===2&&(!v||v==="Not confirmed")?"unk":"",style:i===0||i===3||i===4||i===7||i===9?"text-align:left":""})))}));
     $e("re_cnt").textContent=`${shown.length} plant(s)`;
