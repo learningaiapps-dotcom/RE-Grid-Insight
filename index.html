@@ -675,7 +675,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 170px">From date<input id="pc_from" type="date"></label>
     <label class="f" style="flex:0 1 170px">To date<input id="pc_to" type="date"></label>
   </div>
-  <p class="note" style="margin:4px 0 0">Leave the dates empty to use every date the plants have.</p>
+  <p class="note" style="margin:4px 0 0" id="pc_rng">Leave the dates empty to use every date the plants have.</p>
   <div id="pc_list" style="margin-top:8px"></div>
   <div class="tools" style="margin-top:10px"><button type="button" class="alt" id="pc_add">+ Add plant</button></div>
   <details style="margin-top:10px"><summary class="note">More options</summary>
@@ -721,7 +721,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 170px">From date<input id="pc_from2" type="date"></label>
     <label class="f" style="flex:0 1 170px">To date<input id="pc_to2" type="date"></label>
   </div>
-  <p class="note" style="margin:4px 0 0">Leave the dates empty to use every date the plant has.</p>
+  <p class="note" style="margin:4px 0 0" id="pc_rng2">Leave the dates empty to use every date the plant has.</p>
   <div class="tools" style="margin-top:10px"><button type="button" id="pc_go2">Compare DSM methods</button><span class="note" id="pc_msg2" role="status"></span></div>
   <p class="note" style="margin:8px 0 0" id="pc_eng"></p>
 </div>
@@ -742,7 +742,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 170px">To date<input id="pa_to" type="date"></label>
     <label class="f" style="flex:0 1 150px">Plant type<select id="pa_type"><option value="solar">Solar</option><option value="hybrid">Hybrid</option><option value="wind">Wind</option></select></label>
   </div>
-  <p class="note" style="margin:4px 0 0">Leave the dates empty to use every date the plant has.</p>
+  <p class="note" style="margin:4px 0 0" id="pa_rng">Leave the dates empty to use every date the plant has.</p>
   <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><span class="note" id="pa_msg" role="status"></span></div>
   <details id="pa_add" style="margin-top:12px"><summary><b>Can't find your plant? Add it</b></summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
@@ -4153,6 +4153,7 @@ drawList();
       <label class="f" style="flex:3 1 380px">Plant / SPV<select data-k="key">${plantOptions(r.key)}</select></label>
       <label class="f" style="flex:0 1 130px">Type<select data-k="type">${[["solar","Solar"],["hybrid","Hybrid"],["wind","Wind"]].map(([v,t])=>`<option value="${v}"${v===r.type?" selected":""}>${t}</option>`).join("")}</select></label>
       <button type="button" class="alt" data-rm${S.rows.length<=1?" disabled":""}>Remove</button></div>`).join("");
+    if(window.pubRange)pubRange("pc_from","pc_to","pc_rng",rowPlants());
   }
   const addRow=(o={})=>{if(S.rows.length>=6)return msg("pc_msg","Up to 6 rows can be compared at once.",true);S.rows.push({key:"",rule:(rules()[0]||{}).id||"",type:"solar",avc:"",ppa:"",...o});draw()};
   g("pc_list").addEventListener("change",e=>{const row=e.target.closest("[data-i]"),k=e.target.dataset.k;if(!row||!k)return;const r=S.rows[+row.dataset.i];r[k]=e.target.value;if(k==="key"){r.type=guessType(r.key);draw()}});
@@ -4175,6 +4176,21 @@ drawList();
   g("t10").addEventListener("click",start);
   if(!g("p10").classList.contains("hide"))start();
 
+  /* ---------- date pickers limited to the dates with published data ---------- */
+  const dspan=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;
+  window.pubRange=(fromId,toId,noteId,ps)=>{
+    const f=g(fromId),t=g(toId),n=g(noteId);ps=ps.filter(p=>p&&p.first&&p.last);
+    if(!ps.length){for(const x of [f,t]){x.min="";x.max=""}n.textContent=ps.length===0&&noteId==="pc_rng"?"Choose the plants to see the dates with published data.":"Choose a plant to see the dates with published data.";return}
+    const lo=ps.map(p=>p.first).sort()[0],hi=ps.map(p=>p.last).sort().pop();
+    const cLo=ps.map(p=>p.first).sort().pop(),cHi=ps.map(p=>p.last).sort()[0];
+    for(const x of [f,t]){x.min=lo;x.max=hi;if(x.value&&(x.value<lo||x.value>hi))x.value=""}
+    const one=p=>{const span=dspan(p.first,p.last);return `${p.first} to ${p.last}`+(p.dates&&p.dates<span?` (data on ${p.dates} of ${span} days)`:"")};
+    n.textContent=ps.length===1?`Published data available: ${one(ps[0])}. Leave the dates empty to use all of it.`
+      :`Published data available: ${lo} to ${hi}`+(cLo<=cHi?`; every chosen plant has data from ${cLo} to ${cHi}.`:"; the chosen plants have no dates in common.")+" Leave the dates empty to use all of it.";
+  };
+  const rowPlants=()=>{const all=window.REHIST?REHIST.plants():[];return S.rows.filter(r=>r.key).map(r=>all.find(p=>p.key===r.key))};
+  const p2Plant=()=>[(window.REHIST?REHIST.plants():[]).find(p=>p.key===g("pc_p2").value)];
+
   /* ---------- mode: different plants, or one plant under different methods ---------- */
   function setMode(m){
     [1,2,3].forEach(i=>{g("pc_m"+i).classList.toggle("on",i===m);g("pc_mode"+i).classList.toggle("hide",i!==m)});
@@ -4183,9 +4199,11 @@ drawList();
   g("pc_m1").onclick=()=>setMode(1);g("pc_m2").onclick=()=>setMode(2);g("pc_m3").onclick=()=>setMode(3);
   function fill2(){
     const q=g("pc_q2").value.trim().toLowerCase(),prev=g("pc_p2").value,list=(window.REHIST?REHIST.plants():[]).filter(p=>!q||p.plant.toLowerCase().includes(q));
+    setTimeout(()=>pubRange("pc_from2","pc_to2","pc_rng2",p2Plant()));
     g("pc_p2").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}"${p.key===prev?" selected":""}>${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}</option>`).join(""):`<option value="">No plant matches the search</option>`;
   }
   g("pc_q2").addEventListener("input",fill2);
+  g("pc_p2").addEventListener("change",()=>pubRange("pc_from2","pc_to2","pc_rng2",p2Plant()));
   // the comparison works on the data in the QCA DSM engine; say which data that is
   function showEngine(){
     const has=typeof dCur!=="undefined"&&dCur;
@@ -4447,9 +4465,11 @@ drawList();
     g("pa_plant").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}">${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join(""):`<option value="">No plant matches. See “Can't find your plant?” below.</option>`;
     if(list.some(p=>p.key===prev))g("pa_plant").value=prev;
     g("pa_type").value=typeOf(g("pa_plant").value);
+    range();
   }
+  const range=()=>pubRange("pa_from","pa_to","pa_rng",[(window.REHIST?REHIST.plants():[]).find(p=>p.key===g("pa_plant").value)]);
   g("pa_reg").onchange=fill;g("pa_q").addEventListener("input",fill);
-  g("pa_plant").onchange=()=>{g("pa_type").value=typeOf(g("pa_plant").value)};
+  g("pa_plant").onchange=()=>{g("pa_type").value=typeOf(g("pa_plant").value);range()};
   // the deviation analysis view lives in the QCA DSM engine; it is shown here while a published plant is analysed
   let home=null,mine=false;
   function bring(){const n=g("d_p3");if(!home)home={parent:n.parentNode,next:n.nextSibling};g("pa_rca").appendChild(n);n.classList.remove("hide")}
