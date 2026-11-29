@@ -73,7 +73,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div id="task-home" hidden></div>
 <div id="task-workspace" class="wrap">
 <p><a class="task-back" href="index.html?view=full">← All tools</a></p>
-<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE plants map</button></div>
+<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t11">Plant analysis &amp; RCA</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE plants map</button></div>
 <div id="steps" class="note" style="margin:-6px 0 14px"><b>Workflow:</b> <button class="alt" data-go="t6" style="padding:4px 10px">1. Plant region and regional import</button> → <button class="alt" data-go="t5-1" style="padding:4px 10px">2. QCA DSM engine</button> → <button class="alt" data-go="t5-3" style="padding:4px 10px">3. Deviation analysis &amp; RCA</button></div>
 <div id="p1">
 <h1>Solar &amp; wind in 96 time blocks</h1>
@@ -314,7 +314,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 </div>
 <div id="p5" class="hide">
 <h1>QCA DSM engine (96 blocks)</h1>
-<p class="sub">Pick an SPV, upload schedule and actual generation for one day or many days, set the PPA rate (or a price for each block), the available capacity and your own deviation bands. You get the payable for under-injection and the receivable for over-injection for each block, and totals by day, week, month or quarter. Everything stays in this browser.</p>
+<p class="sub">Pick an SPV, upload schedule and actual generation for one day or many days, set the PPA rate (or a price for each block), the available capacity and your own deviation bands. You get the payable for under-injection and the receivable for over-injection for each block, and daily totals. Everything stays in this browser.</p>
 <div class="tabs" style="margin-bottom:12px"><button id="d_t1" class="on">Calculation engine</button><button id="d_t3">Deviation analysis &amp; RCA</button><button id="d_t2">Historical logs</button></div>
 <div id="d_p1">
 <div class="card">
@@ -479,8 +479,8 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 </div>
 </div>
 <div id="p6" class="hide">
-<h1>Regional DSM Data Processing</h1>
-<p class="sub">Extract and convert NRPC, WRPC and SRPC scheduling data for one plant, check it, and download it as Excel or CSV. Files are processed in this browser only. Nothing is uploaded anywhere.</p>
+<h1>Published data library</h1>
+<p class="sub">Published NRPC, WRPC and SRPC data. Pick a stored plant below, or upload a new RPC file in the region tabs, choose your plant and click “Add this plant to my library”. Files are processed in this browser only.</p>
 <div class="card" id="h_box">
   <b>Stored history: NRPC, WRPC &amp; SRPC</b>
   <p class="note" style="margin:4px 0 8px">Old data that is already processed and kept in the app. Pick a plant (SPV) to see it and send it to the QCA DSM engine for analysis. No file needed. <span id="h_count"></span></p>
@@ -728,6 +728,36 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div class="card hide" id="dcmp"></div>
 </div>
 </div>
+<div id="p11" class="hide">
+<h1>Plant analysis &amp; RCA</h1>
+<p class="sub">Pick a plant from the published NRPC, WRPC and SRPC data. Its DSM, deviation analysis and likely root causes appear below. No upload needed.</p>
+<div class="card">
+  <div class="row">
+    <label class="f" style="flex:0 1 150px">Region<select id="pa_reg"><option value="">All regions</option><option>NRPC</option><option>WRPC</option><option>SRPC</option></select></label>
+    <label class="f" style="flex:1 1 200px">Search plants<input id="pa_q" placeholder="Type part of a plant name"></label>
+    <label class="f" style="flex:3 1 380px">Plant / SPV<select id="pa_plant"><option value="">Loading the list…</option></select></label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label class="f" style="flex:0 1 170px">From date<input id="pa_from" type="date"></label>
+    <label class="f" style="flex:0 1 170px">To date<input id="pa_to" type="date"></label>
+    <label class="f" style="flex:0 1 150px">Plant type<select id="pa_type"><option value="solar">Solar</option><option value="hybrid">Hybrid</option><option value="wind">Wind</option></select></label>
+  </div>
+  <p class="note" style="margin:4px 0 0">Leave the dates empty to use every date the plant has.</p>
+  <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><span class="note" id="pa_msg" role="status"></span></div>
+  <details id="pa_add" style="margin-top:12px"><summary><b>Can't find your plant? Add it</b></summary>
+    <ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
+      <li>Open <b>Published data library</b>, choose your region's tab (NRPC, WRPC or SRPC) and upload the RPC file published for your plant.</li>
+      <li>Pick your plant there and click <b>Add this plant to my library</b>.</li>
+      <li>Come back here. Your plant is in the list, marked “your data”.</li>
+    </ol>
+    <div class="tools" style="margin-top:8px"><button type="button" class="alt" id="pa_lib">Open Published data library</button></div>
+    <p style="margin:12px 0 4px">Already have a plant CSV or ZIP exported from this app? Add it directly:</p>
+    <div class="tools"><label class="f" style="flex:0 1 320px">Plant CSV or ZIP<input id="pa_file" type="file" accept=".csv,.zip" multiple></label><span class="note" id="pa_amsg" role="status"></span></div>
+    <p class="note" style="margin:8px 0 0">Plants you add are saved in this browser only. To add them for every user, send the files to your app developer.</p>
+  </details>
+</div>
+<div id="pa_rca"></div>
+</div>
 </div>
 <div id="tipbox"></div>
 
@@ -735,7 +765,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <script>
 // ===== Tabs =====
 const dl=(n,t)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=n;a.click()};
-["1","2","3","4","5","6","7","8","9","10"].forEach(n=>{$("t"+n).onclick=()=>["1","2","3","4","5","6","7","8","9","10"].forEach(m=>{$("p"+m).classList.toggle("hide",m!==n);$("t"+m).classList.toggle("on",m===n)})});
+["1","2","3","4","5","6","7","8","9","10","11"].forEach(n=>{$("t"+n).onclick=()=>["1","2","3","4","5","6","7","8","9","10","11"].forEach(m=>{$("p"+m).classList.toggle("hide",m!==n);$("t"+m).classList.toggle("on",m===n)})});
 
 // ===== Forecast correction =====
 const LOSSES=[["soil","Soiling",2],["trf","Transformer",1],["cab","Cable",1],["dc","DC-side",2],["inv","Inverter",2]];
@@ -2875,7 +2905,7 @@ g("s_go").onclick=()=>{
     return res;
   }
   // shared with the Plant performance comparison tab
-  window.REHIST={ready:()=>ensureIndex(),plants:()=>plants(),load:async key=>{await ensureIndex();const p=plants().find(x=>x.key===key);if(!p)throw new Error("plant not found");return loadRes(p)}};
+  window.REHIST={ready:()=>ensureIndex(),plants:()=>plants(),load:async key=>{await ensureIndex();const p=plants().find(x=>x.key===key);if(!p)throw new Error("plant not found");return loadRes(p)},addFiles:f=>addFiles(f),addRes:r=>addRes(r)};
   g("h_reg").onchange=fill;g("h_q").addEventListener("input",fill);
   g("h_go").onclick=async()=>{
     await ensureIndex();
@@ -2889,9 +2919,8 @@ g("s_go").onclick=()=>{
     }catch(e){hm("Could not load this plant: "+e.message,true)}
     g("h_go").disabled=false;
   };
-  g("h_file").onchange=async e=>{
-    const files=[...e.target.files];if(!files.length)return;
-    await ensureIndex();am("Reading files…");await tickUI();
+  async function addFiles(files){
+    await ensureIndex();
     const items=[];
     for(const f of files){
       if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(f);for(const n of Object.keys(z.files))if(/\.csv$/i.test(n)&&!z.files[n].dir)items.push({name:n,text:()=>z.files[n].async("string")})}
@@ -2914,8 +2943,23 @@ g("s_go").onclick=()=>{
         ok.push(`${rec.plant} (${p?"added to stored data":"new plant"}, ${nf(add.rows.length)} rows)`);
       }catch(x){bad.push(base+": "+x.message)}
     }
-    e.target.value="";fill();
-    am((ok.length?`Saved in this browser: ${ok.join("; ")}.`:"Nothing was added.")+(bad.length?` Skipped: ${bad.join("; ")}.`:""),!ok.length);
+    fill();
+    return {ok,bad,text:(ok.length?`Saved in this browser: ${ok.join("; ")}.`:"Nothing was added.")+(bad.length?` Skipped: ${bad.join("; ")}.`:"")};
+  }
+  // save a plant extracted in the NRPC / WRPC / SRPC tabs straight into this browser's library
+  async function addRes(res){
+    await ensureIndex();
+    const R=res.region,key=R+"/"+stem(R+"_"+res.plant),header=res.cols.map(c=>c.h);
+    const rows=res.rows.map(o=>res.cols.map(c=>o[c.key]==null?"":String(o[c.key])));
+    const prev=H.uploads.get(key),m=merge(prev?{header:prev.header,rows:prev.rows}:null,{header,rows}),dates=[...new Set(m.rows.map(r=>r[0]))].sort();
+    const p=plants().find(x=>x.key===key),rec={key,region:R,plant:p?p.plant:res.plant,header:m.header,rows:m.rows,first:dates[0],last:dates[dates.length-1],at:new Date().toISOString()};
+    await dbDo("readwrite",st=>st.put(rec));H.uploads.set(key,rec);fill();
+    return rec;
+  }
+  g("h_file").onchange=async e=>{
+    const files=[...e.target.files];if(!files.length)return;
+    am("Reading files…");await tickUI();
+    const r=await addFiles(files);e.target.value="";am(r.text,!r.ok.length);
   };
   g("h_clear").onclick=async()=>{
     const key=g("h_plant").value;if(!H.uploads.has(key))return am("You have not added data for the selected plant.",true);
@@ -3251,7 +3295,12 @@ function sendUI(p,res){
     <label class="f">Price per block from${sel("p",S.def.p,true)}</label>
     <label class="f" style="flex:0 1 200px">Several rows in one block<select id="${p}_ag"><option value="sum">Add them up</option><option value="avg">Average them</option><option value="first">Use the first row</option></select></label>
    </div>
-   <div class="tools" style="margin-top:10px"><button id="${p}_send">Send to QCA DSM engine and analyse</button><span class="note" id="${p}_smsg"></span></div>`;
+   <div class="tools" style="margin-top:10px"><button id="${p}_send">Send to QCA DSM engine and analyse</button><button type="button" class="alt" id="${p}_lib">Add this plant to my library</button><span class="note" id="${p}_smsg"></span></div>`;
+  g(p+"_lib").onclick=async()=>{
+    const r=window.KDRES&&window.KDRES[p];if(!r||!window.REHIST)return;
+    try{const rec=await REHIST.addRes(r);g(p+"_smsg").textContent=`${rec.plant} is saved in your library (this browser), ${rec.first} to ${rec.last}. Open “Plant analysis & RCA” to analyse it.`}
+    catch(x){g(p+"_smsg").textContent="Could not save: "+x.message}
+  };
   g(p+"_send").onclick=()=>{
     const r=window.KDRES&&window.KDRES[p];if(!r)return;
     const m={s:g(p+"_s").value,a:g(p+"_a").value,v:g(p+"_v").value,p:g(p+"_p").value},name=g(p+"_sn").value.trim();
@@ -3712,6 +3761,7 @@ function anExport(){
 }
 g("an_xl").onclick=anExport;
 function dsub(n){
+  if(window.paGiveBack)paGiveBack();
   [1,2,3,4].forEach(i=>{g("d_p"+i).classList.toggle("hide",i!==n);if(g("d_t"+i))g("d_t"+i).classList.toggle("on",i===n)});
   if(n===2)hRender();if(n===3){anRender();if(typeof dCur!=="undefined"&&dCur)dRenderDay()}
 }
@@ -4381,6 +4431,57 @@ drawList();
       ...Array.from({length:maxB},(_,j)=>T.bands[j]?[T.bands[j].n,T.bands[j].net.toFixed(2)]:["",""]).flat(),T.fN,T.fN?(T.fSum/T.fN).toFixed(3):"",T.against,T.againstNet.toFixed(2)].map(v=>q(String(v))).join(",")+"\n"});
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+t],{type:"text/csv"}));a.download="Plant_performance_comparison.csv";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
   };
+})();
+</script>
+<script id="kd-plantan">
+// ===== Plant analysis & RCA (tab 11): a published plant, analysed with the engine's deviation analysis =====
+(function(){
+  const g=id=>document.getElementById(id);
+  if(!g("p11"))return;
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const msg=(id,t,bad)=>{g(id).textContent=t;g(id).className="note"+(bad?" err":"")};
+  const typeOf=key=>{const n=String(key).toLowerCase().replace(/.*\//,"");return /hybrid|hyb/.test(n)?"hybrid":/wind|_w$|wpp|wtg/.test(n)?"wind":"solar"};
+  function fill(){
+    const reg=g("pa_reg").value,q=g("pa_q").value.trim().toLowerCase(),prev=g("pa_plant").value;
+    const list=(window.REHIST?REHIST.plants():[]).filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q)));
+    g("pa_plant").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}">${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join(""):`<option value="">No plant matches. See “Can't find your plant?” below.</option>`;
+    if(list.some(p=>p.key===prev))g("pa_plant").value=prev;
+    g("pa_type").value=typeOf(g("pa_plant").value);
+  }
+  g("pa_reg").onchange=fill;g("pa_q").addEventListener("input",fill);
+  g("pa_plant").onchange=()=>{g("pa_type").value=typeOf(g("pa_plant").value)};
+  // the deviation analysis view lives in the QCA DSM engine; it is shown here while a published plant is analysed
+  let home=null,mine=false;
+  function bring(){const n=g("d_p3");if(!home)home={parent:n.parentNode,next:n.nextSibling};g("pa_rca").appendChild(n);n.classList.remove("hide")}
+  window.paGiveBack=()=>{const n=g("d_p3");if(home&&n.parentNode!==home.parent)home.parent.insertBefore(n,home.next)};
+  g("pa_go").onclick=async()=>{
+    const key=g("pa_plant").value;if(!key)return msg("pa_msg","Choose a plant first.",true);
+    const f=g("pa_from").value,t=g("pa_to").value;if(f&&t&&t<f)return msg("pa_msg","The To date is before the From date.",true);
+    g("pa_go").disabled=true;msg("pa_msg","Loading and calculating…");
+    try{
+      const p=REHIST.plants().find(x=>x.key===key),res=await REHIST.load(key),b=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");
+      const days=b.days.filter(d=>(!f||d.date>=f)&&(!t||d.date<=t));
+      if(!days.length)throw new Error(`no data between these dates (this plant has ${p.first} to ${p.last})`);
+      dsmReceive({name:p.plant,type:g("pa_type").value,region:p.region,source:p.region,days,missS:b.missS,missA:b.missA});
+      g("t11").click();
+      if(typeof dCur==="undefined"||!dCur||dCur.meta.spv.toLowerCase()!==p.plant.toLowerCase())throw new Error((g("dmsg").textContent||"it could not be calculated").replace(/ ?Open 'Deviation analysis & RCA'.*$/,""));
+      mine=true;bring();anRender();dRenderDay();
+      msg("pa_msg",`${p.plant}: ${days.length} day(s), ${days[0].date} to ${days[days.length-1].date}.`);
+      g("pa_rca").scrollIntoView({behavior:"smooth",block:"start"});
+    }catch(x){msg("pa_msg","Could not analyse this plant: "+x.message,true)}
+    g("pa_go").disabled=false;
+  };
+  g("pa_lib").onclick=()=>{g("t6").click();g("t6").scrollIntoView({behavior:"smooth",block:"start"})};
+  g("pa_file").onchange=async e=>{
+    const files=[...e.target.files];if(!files.length)return;msg("pa_amsg","Reading files…");
+    const r=await REHIST.addFiles(files);e.target.value="";msg("pa_amsg",r.text,!r.ok.length);fill();
+  };
+  let started=false;
+  g("t11").addEventListener("click",async()=>{
+    if(!started){started=true;if(window.REHIST)await REHIST.ready()}
+    fill();
+    if(mine&&typeof dCur!=="undefined"&&dCur&&g("pa_rca").children.length===0){bring();anRender();dRenderDay()}
+  });
 })();
 </script>
 <script type="text/plain" id="re_d_plants">

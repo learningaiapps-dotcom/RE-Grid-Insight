@@ -16,24 +16,27 @@ const sites = [
   {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3], url:"https://re-grid-forecast.onrender.com"},
   {id:"maps", title:"Grid Maps", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
   {id:"bess", title:"BESS operations", tabs:[], url:"https://re-grid-bess-operations.onrender.com"},
-  {id:"dsm", title:"DSM & Data Processing", tabs:[4,5,6,9,10], url:"https://re-grid-dsm.onrender.com"},
+  {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,11,10,9,6], url:"https://re-grid-dsm.onrender.com",
+   groups:[{name:"DSM calculation", detail:"Your own data, before RPC publishes", tabs:[5,4]},
+           {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[11,10,9,6]}]},
 ];
 const introductions = {
   forecast: "Check 15-minute weather forecasts or refine generation estimates with your plant data.",
   maps: "Find transmission pooling stations and explore India's renewable energy plants.",
-  dsm: "Import regional generation data, calculate settlement, and investigate deviations.",
+  dsm: "Calculate DSM on your own data before RPC publishes, or analyse published NRPC, WRPC and SRPC data that is already loaded.",
 };
 const tools = {
   1: ["Weather data", "Compare solar and wind forecasts"],
   2: ["Solar forecast correction", "Estimate and adjust solar generation"],
   3: ["Wind forecast correction", "Estimate and adjust wind generation"],
-  4: ["DSM calculator", "Check settlement and study standalone BESS blocks"],
-  5: ["QCA DSM & analysis", "Calculate settlement and investigate deviations"],
-  6: ["NRPC, WRPC & SRPC imports", "Prepare regional files for QCA analysis"],
+  4: ["Standalone BESS & block calculator", "Upload a BESS DSM file or check one block"],
+  5: ["QCA DSM engine", "Upload your schedule and actual, see DSM and RCA"],
+  6: ["Published data library", "Stored NR, WR & SR plants; add new RPC files"],
   7: ["ISTS pooling stations", "Explore grid connection points"],
   8: ["India renewable plants", "Browse solar and wind plants by region"],
-  9: ["QCA performance comparison", "Compare DSM cost and scheduling of QCAs"],
-  10: ["Plant performance comparison", "Compare plants, bands, down time and frequency"],
+  9: ["QCA comparison", "Compare DSM cost and scheduling of QCAs"],
+  10: ["Plant comparison", "Compare plants and DSM methods, TRAS down"],
+  11: ["Plant analysis & RCA", "Pick a published plant and see why it paid DSM"],
 };
 const workflow = between(html, '<div id="steps"', '<div id="p1">');
 const forecast = between(html, '<div id="p1">', '<div id="p7"');
@@ -44,7 +47,7 @@ const sharedDsm = shared.slice(0, shared.indexOf("function diffChart"));
 const chartAndExcel = between(html, '<script src="vendor/chart', '<style>');
 const chart = chartAndExcel.slice(0, chartAndExcel.indexOf('<script src="vendor/xlsx'));
 const head = between(html, '<style>', '<link rel="stylesheet" href="task-home.css">');
-const prelude = between(html, 'const dl=', '["1","2","3","4","5","6","7","8","9","10"].forEach');
+const prelude = between(html, 'const dl=', '["1","2","3","4","5","6","7","8","9","10","11"].forEach');
 const baseWeather = between(weather, '// name, Open-Meteo', 'let results=') +
   between(weather, 'async function geocode', 'function llOK');
 const dsmTime = between(html, 'const hhmm=', '\n\nfunction sample');
@@ -86,8 +89,10 @@ for (const site of sites) {
     console.log("Built dist/bess");
     continue;
   }
+  const groups = site.groups || null;
   const tabCode = inline(`
 const siteTabs = ${JSON.stringify(site.tabs)};
+const siteGroups = ${JSON.stringify(groups)};
 for (const id of siteTabs) {
   document.getElementById("t" + id).addEventListener("click", () => {
     for (const other of siteTabs) {
@@ -96,8 +101,19 @@ for (const id of siteTabs) {
       tab.classList.toggle("on", other === id);
       tab.setAttribute("aria-pressed", String(other === id));
     }
+    if (siteGroups) showGroup(siteGroups.findIndex(gr => gr.tabs.includes(id)));
   });
 }
+// two main sections; each shows only its own tools
+function showGroup(gi) {
+  if (!siteGroups || gi < 0) return;
+  document.querySelectorAll(".site-groups button").forEach((b, i) => { b.classList.toggle("on", i === gi); b.setAttribute("aria-pressed", String(i === gi)); });
+  for (const id of siteTabs) document.getElementById("t" + id).classList.toggle("group-off", !siteGroups[gi].tabs.includes(id));
+}
+document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventListener("click", () => {
+  const tabs = siteGroups[i].tabs, current = tabs.find(id => document.getElementById("t" + id).classList.contains("on"));
+  document.getElementById("t" + (current || tabs[0])).click();
+}));
 `);
   let panels, scripts, libraries, assets;
   if (site.id === "forecast") {
@@ -138,7 +154,7 @@ for (const id of siteTabs) {
       .replace('← All tools', '← All forecasting tools');
     writeFileSync(path.join(out, "mobile.html"), mobile);
   }
-  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10};
+  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10,plantan:11};
   const start = inline(`
 const requestedTab = ${JSON.stringify(query)}[new URLSearchParams(location.search).get("task")];
 document.getElementById("t" + (siteTabs.includes(requestedTab) ? requestedTab : siteTabs[0])).click();
@@ -165,6 +181,7 @@ ${shellHeader(nav)}
   <p>${escape(introductions[site.id])}</p>
   ${mobileLink}
 </header>
+${groups ? `<div class="site-groups" role="group" aria-label="Choose a section">${groups.map((gr, i) => `<button type="button" data-group="${i}" aria-pressed="false"><strong>${escape(gr.name)}</strong><span>${escape(gr.detail)}</span></button>`).join("")}</div>` : ""}
 <div class="site-tools" role="group" aria-label="Choose a tool">${siteTabsMarkup}</div>
 ${panels}</main>
 <div id="tipbox"></div>

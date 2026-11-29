@@ -64,6 +64,17 @@
   box-shadow: inset 4px 0 0 var(--accent);
   color: var(--accent);
 }
+.site-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; margin: 22px 0 0; }
+.site-groups button { padding: 16px 18px; text-align: left; background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; display: grid; gap: 4px; font-size: 18px; }
+.site-groups span { font-size: 13px; font-weight: 400; color: var(--mute); }
+.site-groups button:hover { border-color: var(--accent); }
+.grid-site .site-groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.grid-site .site-groups button.on span { color: #f0eaf2; }
+.grid-site .site-groups button:not(.on), .grid-site .site-groups button:not(.on) strong { color: var(--ink) !important; }
+.site-groups strong { color: inherit; }
+.grid-site[data-site="dsm"] #steps { display: none; }
+.site-groups + .site-tools, .site-groups + .feature-picker { margin-top: 12px; }
+.site-tools button.group-off { display: none; }
 .grid-site .card { border-radius: 12px; }
 .grid-site button:not(.alt):not(.site-tools button):not(.tabs button) { color: #fff; }
 .grid-site .tabs button.on { color: #fff; }

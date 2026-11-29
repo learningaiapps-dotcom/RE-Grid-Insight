@@ -10,6 +10,7 @@
       ["qca", "t5", "QCA DSM & analysis", "Calculate and review deviations"],
       ["imports", "t6", "NRPC, WRPC & SRPC imports", "Extract and prepare regional data"],
       ["qcacmp", "t9", "QCA performance comparison", "Compare DSM cost and scheduling of QCAs"],
+      ["plantan", "t11", "Plant analysis & RCA", "Analyse a published plant and see why it paid DSM"],
       ["plantcmp", "t10", "Plant performance comparison", "Compare plants, bands, down time and frequency"],
     ]],
     ["Maps", [
