@@ -17,6 +17,34 @@ async function api(route,token,method='GET',body,prefer){
   }
   const text=await r.text();return text?JSON.parse(text):null;
 }
+// ----- shared Published data library (Supabase Storage bucket "history"; public read, administrator write) -----
+const zlib=require('node:zlib');
+const HIST=base+'/storage/v1/object/';
+function parseCSV(text){
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+    else if(ch==='"')q=true;else if(ch===','){row.push(cell);cell=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=ch}
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}
+  return rows.filter(r=>r.some(c=>c.trim()!==''));
+}
+const cellOut=v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+async function histGet(name){
+  const r=await fetch(HIST+'public/history/'+name+'?t='+Date.now(),{signal:AbortSignal.timeout(20000)});
+  if(r.status===400||r.status===404)return null;
+  if(!r.ok)throw Object.assign(Error('Library read failed'),{status:503});
+  return Buffer.from(await r.arrayBuffer());
+}
+async function histPut(name,token,body,type){
+  const r=await fetch(HIST+'history/'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':type,'x-upsert':'true','Cache-Control':'max-age=60'},body,signal:AbortSignal.timeout(30000)});
+  if(!r.ok)throw Object.assign(Error('Library write failed'),{status:r.status===403||r.status===401?403:503});
+}
+async function histIndex(token,change){
+  const raw=await histGet('index.json'),idx=raw?JSON.parse(raw.toString('utf8')):{plants:[]};
+  change(idx);idx.updated=new Date().toISOString();
+  await histPut('index.json',token,JSON.stringify(idx),'application/json');
+}
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.csv':'text/csv','.png':'image/png'};
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'https://localhost'),p=url.pathname;
@@ -30,7 +58,7 @@ http.createServer(async(req,res)=>{
   try{
     if(req.method==='POST'){
       if(req.headers.origin!=='https://'+req.headers.host || req.headers['content-type']!=='application/json'){res.writeHead(403);return res.end()}
-      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p==='/operator-share'?24000:8192)){res.writeHead(413);return res.end()}}
+      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p==='/history-add'?8e6:p==='/operator-share'?24000:8192)){res.writeHead(413);return res.end()}}
       const b=JSON.parse(raw);
       if(p==='/logout'){cookie('',0);if(token)await api('/auth/v1/logout?scope=local',token,'POST',{});return json({})}
       if(['/signup','/login','/recover'].includes(p)){
@@ -51,6 +79,35 @@ http.createServer(async(req,res)=>{
         return json(rows);
       }
       if(!token){res.writeHead(401);return res.end()}
+      if(p==='/history-add'||p==='/history-remove'){
+        // Administrator only: add one plant's rows to the shared library (rows for a date replace the stored rows of that date)
+        if(!await api('/rest/v1/rpc/regrid_admin',token,'POST',{})){res.writeHead(403);return res.end('Administrator required.')}
+        const region=b.region,stem=b.file;
+        if(!['NRPC','WRPC','SRPC'].includes(region)||typeof stem!=='string'||!/^(NRPC|WRPC|SRPC)_[\w.-]{1,90}$/.test(stem)||!stem.startsWith(region+'_')){res.writeHead(400);return res.end('Invalid plant file name.')}
+        const rel=region+'/'+stem+'.csv.gz';
+        if(p==='/history-remove'){
+          const r=await fetch(HIST+'history',{method:'DELETE',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[rel]})});
+          if(!r.ok){res.writeHead(503);return res.end('Unable to remove.')}
+          await histIndex(token,idx=>{idx.plants=idx.plants.filter(x=>x.file!==rel)});
+          return json({});
+        }
+        if(typeof b.plant!=='string'||!b.plant.trim()||b.plant.length>160||typeof b.csv!=='string'){res.writeHead(400);return res.end('Invalid plant.')}
+        let rows=parseCSV(b.csv.replace(/^﻿/,''));const header=rows.shift();
+        if(!header||header[0].trim().toLowerCase()!=='date'||!rows.length||rows.some(r=>!/^\d{4}-\d{2}-\d{2}$/.test(r[0]))){res.writeHead(400);return res.end('The file has no dated 15-minute rows.')}
+        const old=await histGet(rel);
+        if(old){
+          const prev=parseCSV(zlib.gunzipSync(old).toString('utf8')),oldHeader=prev.shift();
+          if(oldHeader.join(',')!==header.join(',')){res.writeHead(400);return res.end('Column headings differ from the shared data for this plant.')}
+          const dates=new Set(rows.map(r=>r[0]));rows=prev.filter(r=>!dates.has(r[0])).concat(rows);
+        }
+        rows=rows.map((r,i)=>[r,i]).sort((x,y)=>x[0][0].localeCompare(y[0][0])||(+x[0][1])-(+y[0][1])||x[1]-y[1]).map(x=>x[0]);
+        await histPut(rel,token,zlib.gzipSync([header,...rows].map(r=>r.map(cellOut).join(',')).join('\n')+'\n',{level:9}),'application/gzip');
+        const dates=[...new Set(rows.map(r=>r[0]))].sort();
+        const entry={region,plant:b.plant.trim(),file:rel,first:dates[0],last:dates[dates.length-1],dates:dates.length,records:rows.length,
+          status:typeof b.status==='string'?b.status.slice(0,20):'',checks:typeof b.checks==='string'?b.checks.slice(0,2000):'',at:new Date().toISOString()};
+        await histIndex(token,idx=>{idx.plants=idx.plants.filter(x=>x.file!==rel);idx.plants.push(entry)});
+        return json(entry);
+      }
       if(p==='/operator-approval'){
         const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
         if(typeof b.plant!=='string'||!b.plant||b.plant.length>120||!email||email.length>254||![0,1,12].includes(b.months)){

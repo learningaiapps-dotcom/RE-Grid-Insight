@@ -348,6 +348,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 190px">Plant type<select id="dtype"><option value="solar">Solar</option><option value="wind">Wind</option><option value="hybrid">Hybrid (solar + wind)</option></select></label>
     <label class="f">Location<input id="dloc" placeholder="e.g. Khavda"></label>
     <label class="f" style="flex:0 1 170px">Country (optional)<input id="dcty" placeholder="India"></label>
+    <label class="f" style="flex:0 1 250px">Grid connectivity<select id="dconn"><option value="">Not known</option><option value="gna">GNA (general network access)</option><option value="tgna">T-GNA (temporary network access)</option></select></label>
     <label class="f" style="flex:0 1 130px">Latitude<input id="dlat"></label>
     <label class="f" style="flex:0 1 130px">Longitude<input id="dlon"></label>
    </div>
@@ -478,9 +479,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
  </div>
 </div>
 </div>
+<style>body:not(.is-admin) .admin-only{display:none!important}</style>
 <div id="p6" class="hide">
 <h1>Published data library</h1>
-<p class="sub">Published NRPC, WRPC and SRPC data. Pick a stored plant below, or upload a new RPC file in the region tabs, choose your plant and click “Add this plant to my library”. Files are processed in this browser only.</p>
+<p class="sub">Published NRPC, WRPC and SRPC data. Pick a stored plant below, or upload one week's RPC file in the region tabs, choose your plant and download it or click “Add this plant to my library” (saved in this browser only). Only the Admin can add data to the shared library for every user.</p>
 <div class="card" id="h_box">
   <b>Stored history: NRPC, WRPC &amp; SRPC</b>
   <p class="note" style="margin:4px 0 8px">Old data that is already processed and kept in the app. Pick a plant (SPV) to see it and send it to the QCA DSM engine for analysis. No file needed. <span id="h_count"></span></p>
@@ -492,9 +494,14 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <div class="tools" style="margin-top:10px"><button id="h_go">Load stored data</button><span class="note" id="h_msg" role="status"></span></div>
   <details style="margin-top:10px"><summary>Add more data for a plant</summary>
     <p style="margin:6px 0">Upload newer (or missing) data for one or more plants. Use the CSV from <b>Download CSV</b>, or the ZIP from <b>All plants at once</b>, in the NRPC / WRPC / SRPC tabs below. The file name tells the app the region and plant (for example <code>WRPC_KHAVDA_PSS1_….csv</code>). For every date in your file, your rows replace the stored rows; other dates are kept. A plant that is not in the list yet is added.</p>
-    <p style="margin:6px 0">Added data is saved in <b>this browser on this computer only</b>. To add it for every user, send the files to your app developer.</p>
+    <p style="margin:6px 0">Added data is saved in <b>this browser on this computer only</b>. Only the Admin can add data to the shared library for every user.</p>
     <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_file" type="file" accept=".csv,.zip" multiple></label></div>
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_clear">Remove my added data for the selected plant</button><span class="note" id="h_amsg" role="status"></span></div>
+  </details>
+  <details class="admin-only" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><summary><b>Admin: add data to the shared library (for every user)</b></summary>
+    <p style="margin:6px 0">Upload the ZIP from <b>All plants at once</b> (or plant CSV files) in the NRPC / WRPC / SRPC tabs below. For every date in a file, its rows replace the shared rows of that date; other dates are kept. A plant that is not in the list yet is added. Every user sees the data within about a minute.</p>
+    <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_sfile" type="file" accept=".csv,.zip" multiple></label></div>
+    <div class="tools" style="margin-top:8px"><button class="alt" id="h_sclear">Remove the shared added data for the selected plant</button><progress id="h_sprog" class="hide" style="width:200px"></progress><span class="note" id="h_smsg" role="status"></span></div>
   </details>
 </div>
 <div class="tabs" style="margin-bottom:12px"><button id="k_t1" class="on">NRPC Data Processing</button><button id="k_t2">WRPC Data Processing</button><button id="k_t3">SRPC Data Processing</button></div>
@@ -514,11 +521,12 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
 </div>
 <div id="n_res"></div>
-<div class="card" style="margin-top:14px;border-style:dashed">
-  <b>All plants at once (NRPC)</b>
+<div class="card admin-only" style="margin-top:14px;border-style:dashed">
+  <b>All plants at once (NRPC) · Admin only</b>
   <p class="note" style="margin:4px 0 8px">Pick all the weekly Excel workbooks for a period (for example 2 months) together. Every plant is extracted and joined across the weeks, and you get one ZIP: one CSV per plant plus a summary CSV of checks. Overlapping weeks are not counted twice. If it is slow on your computer, do one or two months at a time.</p>
   <div class="row"><label class="f" style="flex:2 1 320px">Weekly Excel workbooks<input id="na_file" type="file" accept=".xlsx,.xls" multiple></label></div>
   <div class="tools" style="margin-top:10px"><button id="na_go">Extract all plants (ZIP of CSV files)</button><progress id="na_prog" class="hide" style="width:220px"></progress><span id="na_msg" class="note" role="status"></span></div>
+  <div class="tools hide" id="na_shbox" style="margin-top:8px"><button id="na_share">Save these plants to the shared library</button><progress id="na_shprog" class="hide" style="width:200px"></progress><span id="na_shmsg" class="note" role="status"></span></div>
   <div id="na_sum"></div>
 </div>
 </div>
@@ -540,11 +548,12 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
 </div>
 <div id="w_res"></div>
-<div class="card" style="margin-top:14px;border-style:dashed">
-  <b>All plants at once (WRPC)</b>
+<div class="card admin-only" style="margin-top:14px;border-style:dashed">
+  <b>All plants at once (WRPC) · Admin only</b>
   <p class="note" style="margin:4px 0 8px">Pick all the weekly ZIP files (or CSV files) for a period (for example 2 months) together. Every plant is extracted and joined across the weeks, and you get one ZIP: one CSV per plant plus a summary CSV of checks. Overlapping weeks are not counted twice. If it is slow on your computer, do one or two months at a time.</p>
   <div class="row"><label class="f" style="flex:2 1 320px">Weekly ZIP files (or CSV files)<input id="wa_file" type="file" accept=".zip,.csv" multiple></label></div>
   <div class="tools" style="margin-top:10px"><button id="wa_go">Extract all plants (ZIP of CSV files)</button><progress id="wa_prog" class="hide" style="width:220px"></progress><span id="wa_msg" class="note" role="status"></span></div>
+  <div class="tools hide" id="wa_shbox" style="margin-top:8px"><button id="wa_share">Save these plants to the shared library</button><progress id="wa_shprog" class="hide" style="width:200px"></progress><span id="wa_shmsg" class="note" role="status"></span></div>
   <div id="wa_sum"></div>
 </div>
 </div>
@@ -559,11 +568,12 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
 </div>
 <div id="s_res"></div>
-<div class="card" style="margin-top:14px;border-style:dashed">
-  <b>All plants at once (SRPC)</b>
+<div class="card admin-only" style="margin-top:14px;border-style:dashed">
+  <b>All plants at once (SRPC) · Admin only</b>
   <p class="note" style="margin:4px 0 8px">Pick all the weekly ZIP or CSV files for a period (for example 2 months) together. Every plant is extracted and joined across the weeks, and you get one ZIP: one CSV per plant plus a summary CSV of checks. Overlapping weeks are not counted twice. If it is slow on your computer, do one or two months at a time.</p>
   <div class="row"><label class="f" style="flex:2 1 320px">Weekly ZIP or CSV files<input id="sa_file" type="file" accept=".zip,.csv" multiple></label></div>
   <div class="tools" style="margin-top:10px"><button id="sa_go">Extract all plants (ZIP of CSV files)</button><progress id="sa_prog" class="hide" style="width:220px"></progress><span id="sa_msg" class="note" role="status"></span></div>
+  <div class="tools hide" id="sa_shbox" style="margin-top:8px"><button id="sa_share">Save these plants to the shared library</button><progress id="sa_shprog" class="hide" style="width:200px"></progress><span id="sa_shmsg" class="note" role="status"></span></div>
   <div id="sa_sum"></div>
 </div>
 </div>
@@ -741,6 +751,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 170px">From date<input id="pa_from" type="date"></label>
     <label class="f" style="flex:0 1 170px">To date<input id="pa_to" type="date"></label>
     <label class="f" style="flex:0 1 150px">Plant type<select id="pa_type"><option value="solar">Solar</option><option value="hybrid">Hybrid</option><option value="wind">Wind</option></select></label>
+    <label class="f" style="flex:0 1 250px">Grid connectivity<select id="pa_conn"><option value="">Not known</option><option value="gna">GNA (general network access)</option><option value="tgna">T-GNA (temporary network access)</option></select></label>
   </div>
   <p class="note" style="margin:4px 0 0" id="pa_rng">Leave the dates empty to use every date the plant has.</p>
   <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><span class="note" id="pa_msg" role="status"></span></div>
@@ -753,7 +764,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <div class="tools" style="margin-top:8px"><button type="button" class="alt" id="pa_lib">Open Published data library</button></div>
     <p style="margin:12px 0 4px">Already have a plant CSV or ZIP exported from this app? Add it directly:</p>
     <div class="tools"><label class="f" style="flex:0 1 320px">Plant CSV or ZIP<input id="pa_file" type="file" accept=".csv,.zip" multiple></label><span class="note" id="pa_amsg" role="status"></span></div>
-    <p class="note" style="margin:8px 0 0">Plants you add are saved in this browser only. To add them for every user, send the files to your app developer.</p>
+    <p class="note" style="margin:8px 0 0">Plants you add are saved in this browser only. Only the Admin can add data to the shared library for every user.</p>
   </details>
 </div>
 <div id="pa_rca"></div>
@@ -2824,7 +2835,13 @@ g("s_go").onclick=()=>{
 };
 /* ---------- Stored history (built-in library + data the user adds in this browser) ---------- */
 (function(){
-  const H={index:null,loading:null,uploads:new Map()};
+  const H={index:null,shared:null,loading:null,uploads:new Map()};
+  /* shared library added by the Admin (Supabase Storage, public read) */
+  const SHARED="https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/";
+  // Admin = signed in to the RE Grid Insight portal with the administrator account (the portal answers /me)
+  if(!window.READMIN)window.READMIN=fetch("/me",{credentials:"same-origin",cache:"no-store"})
+    .then(r=>r.ok&&/json/.test(r.headers.get("content-type")||"")?r.json():{}).then(j=>!!(j&&j.admin)).catch(()=>false);
+  READMIN.then(a=>document.body.classList.toggle("is-admin",a));
   const VIEW={NRPC:[nView,"1"],WRPC:[wView,"2"],SRPC:[sView,"3"]};
   const COLS={
     NRPC:KD.NR_COLS,WRPC:KD.WR_COLS,
@@ -2848,13 +2865,24 @@ g("s_go").onclick=()=>{
   function ensureIndex(){
     if(!H.loading)H.loading=Promise.all([
       fetch("data/history/index.json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).catch(()=>({plants:[]})),
+      loadShared(),
       loadUploads()
     ]).then(([idx])=>{H.index=idx;fill()});
     return H.loading;
   }
-  // one list: stored plants plus plants only the user added
+  async function loadShared(){
+    try{const r=await fetch(SHARED+"index.json?t="+Date.now(),{cache:"no-store"});H.shared=r.ok?await r.json():{plants:[]}}catch(e){H.shared={plants:[]}}
+    if(!H.shared||!Array.isArray(H.shared.plants))H.shared={plants:[]};
+  }
+  // one list: stored plants, plus data the Admin added to the shared library, plus plants only the user added
   function plants(){
     const list=(H.index?H.index.plants:[]).map(p=>({...p,key:p.region+"/"+stem(p.file)}));
+    const byKey=new Map(list.map(p=>[p.key,p]));
+    for(const s of (H.shared?H.shared.plants:[])){
+      const key=s.region+"/"+stem(s.file),p=byKey.get(key);
+      if(p){p.sfile=s.file;if(s.first<p.first)p.first=s.first;if(s.last>p.last)p.last=s.last;if(s.checks){p.status=s.status;p.checks=s.checks}}
+      else{const n={...s,key,sfile:s.file,sharedOnly:true};list.push(n);byKey.set(key,n)}
+    }
     const known=new Set(list.map(p=>p.key));
     for(const u of H.uploads.values())if(!known.has(u.key))list.push({region:u.region,plant:u.plant,key:u.key,first:u.first,last:u.last,status:"",checks:"",added:true});
     return list.sort((a,b)=>a.region.localeCompare(b.region)||a.plant.localeCompare(b.plant));
@@ -2898,14 +2926,72 @@ g("s_go").onclick=()=>{
 
   async function loadRes(p){
     let data=null;
-    if(!p.added){const r=await fetch("data/history/"+p.file);if(!r.ok)throw new Error("the stored file could not be downloaded (HTTP "+r.status+")");data=readCSV(await gunzipText(await r.arrayBuffer()))}
+    if(!p.added&&!p.sharedOnly){const r=await fetch("data/history/"+p.file);if(!r.ok)throw new Error("the stored file could not be downloaded (HTTP "+r.status+")");data=readCSV(await gunzipText(await r.arrayBuffer()))}
+    if(p.sfile){const r=await fetch(SHARED+p.sfile+"?t="+encodeURIComponent((H.shared&&H.shared.updated)||""),{cache:"no-store"});
+      if(!r.ok)throw new Error("the shared data could not be downloaded (HTTP "+r.status+")");data=merge(data,readCSV(await gunzipText(await r.arrayBuffer())))}
     const u=H.uploads.get(p.key);if(u)data=merge(data,{header:u.header,rows:u.rows});
     const res=toResult(p.region,p.plant,data,p,!!u);
     if(!res.rows.length)throw new Error("no valid 15-minute records");
     return res;
   }
   // shared with the Plant performance comparison tab
-  window.REHIST={ready:()=>ensureIndex(),plants:()=>plants(),load:async key=>{await ensureIndex();const p=plants().find(x=>x.key===key);if(!p)throw new Error("plant not found");return loadRes(p)},addFiles:f=>addFiles(f),addRes:r=>addRes(r)};
+  window.REHIST={ready:()=>ensureIndex(),plants:()=>plants(),load:async key=>{await ensureIndex();const p=plants().find(x=>x.key===key);if(!p)throw new Error("plant not found");return loadRes(p)},addFiles:f=>addFiles(f),addRes:r=>addRes(r),stem:x=>stem(x),share:(items,cb)=>share(items,cb)};
+  /* Admin: send plants to the shared library one at a time. items: [{region, plant, file (stem), csv, status, checks}] */
+  async function share(items,cb){
+    if(!await READMIN)throw new Error("only the Admin, signed in to the RE Grid Insight portal, can add shared data");
+    const ok=[],bad=[];
+    for(let i=0;i<items.length;i++){const it=items[i];cb&&cb(i,items.length,it.plant);
+      try{const r=await fetch("/history-add",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({region:it.region,plant:it.plant,file:it.file,csv:it.csv,status:it.status||"",checks:it.checks||""})});
+        if(!r.ok)throw new Error((await r.text()).slice(0,200)||"HTTP "+r.status);ok.push(await r.json())}
+      catch(x){bad.push(it.plant+": "+x.message)}}
+    cb&&cb(items.length,items.length,"");
+    H.loading=null;await ensureIndex();
+    return {ok,bad,text:(ok.length?`Saved to the shared library: ${ok.length} plant(s).`:"Nothing was saved.")+(bad.length?` Not saved: ${bad.slice(0,20).join("; ")}${bad.length>20?" …":""}.`:"")};
+  }
+  const sm=(t,e)=>{g("h_smsg").textContent=t;g("h_smsg").className="note"+(e?" err":"")};
+  const sprog=(i,n,t)=>{const el=g("h_sprog");el.classList.toggle("hide",i>=n);el.max=n||1;el.value=i;if(i<n)sm(`Saving ${i+1} of ${n}: ${t}`)};
+  g("h_sfile").onchange=async e=>{
+    const files=[...e.target.files];if(!files.length)return;
+    sm("Reading files…");await tickUI();await ensureIndex();
+    try{
+      const entries=[];
+      for(const f of files){
+        if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(f);for(const n of Object.keys(z.files))if(/\.csv$/i.test(n)&&!z.files[n].dir)entries.push({name:n.replace(/^.*\//,""),text:()=>z.files[n].async("string")})}
+        else entries.push({name:f.name,text:()=>f.text()});
+      }
+      // real plant names, status and checks from the summary CSV of "All plants at once"
+      const info=new Map();
+      for(const en of entries.filter(x=>/_all_plants_summary\.csv$/i.test(x.name))){
+        const R=(en.name.match(/^(NRPC|WRPC|SRPC)_/i)||[])[1];if(!R)continue;
+        const d=readCSV(await en.text()),h=d.header.map(x=>x.toLowerCase()),iP=h.indexOf("plant"),iS=h.indexOf("status"),iC=h.indexOf("checks");
+        if(iP>=0)d.rows.forEach(r=>info.set(R.toUpperCase()+"/"+stem(R.toUpperCase()+"_"+String(r[iP]).replace(/[^\w.-]+/g,"_").replace(/^_+|_+$/g,"").slice(0,80)),{plant:r[iP],status:iS>=0?r[iS]:"",checks:iC>=0?r[iC]:""}));
+      }
+      const stored=new Map(plants().map(p=>[p.key,p])),items=[],bad=[];
+      for(const en of entries){
+        if(/_(checks|skipped_files|all_plants_summary)/i.test(en.name))continue;
+        const R=((en.name.match(/^(NRPC|WRPC|SRPC)_/i)||[])[1]||"").toUpperCase();
+        if(!R){bad.push(en.name+": the file name must start with NRPC_, WRPC_ or SRPC_");continue}
+        const file=stem(en.name),key=R+"/"+file,csv=await en.text(),d=readCSV(csv);
+        if(!d.rows.length||(d.header[0]||"").toLowerCase()!=="date"){bad.push(en.name+": no data rows, or the first column is not Date");continue}
+        try{toResult(R,"check",d)}catch(x){bad.push(en.name+": "+x.message);continue}
+        const i=info.get(key),p=stored.get(key);
+        items.push({region:R,file,plant:(i&&i.plant)||(p&&p.plant)||file.slice(R.length+1),csv,status:i?i.status:"",checks:i?i.checks:""});
+      }
+      if(!items.length){sm("Nothing to save. "+bad.join("; "),true);e.target.value="";return}
+      const r=await share(items,sprog);sm(r.text+(bad.length?` Skipped: ${bad.join("; ")}.`:""),!r.ok.length);
+    }catch(x){g("h_sprog").classList.add("hide");sm("Could not save: "+x.message,true)}
+    e.target.value="";
+  };
+  g("h_sclear").onclick=async()=>{
+    await ensureIndex();const p=plants().find(x=>x.key===g("h_plant").value);
+    if(!p||!p.sfile)return sm("The selected plant has no shared added data.",true);
+    if(!confirm(`Remove the data the Admin added for ${p.plant} from the shared library? Stored history kept in the app is not affected.`))return;
+    try{const R=p.region,r=await fetch("/history-remove",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({region:R,file:stem(p.sfile)})});
+      if(!r.ok)throw new Error((await r.text()).slice(0,200)||"HTTP "+r.status);
+      H.loading=null;await ensureIndex();sm(`Shared added data for ${p.plant} was removed.`)}
+    catch(x){sm("Could not remove: "+x.message,true)}
+  };
   g("h_reg").onchange=fill;g("h_q").addEventListener("input",fill);
   g("h_go").onclick=async()=>{
     await ensureIndex();
@@ -3018,11 +3104,14 @@ async function run(region){
   if(!files.length)return U.msg("Choose the weekly files first.",true);
   if(typeof JSZip==="undefined")return U.msg("The ZIP writer (JSZip) is not available.",true);
   g(p+"_go").disabled=true;g(p+"_sum").innerHTML="";
-  const t0=Date.now(),zip=new JSZip(),used=new Set(),sum=[],extraHead=[];let first="",last="",skipped=[];
+  const t0=Date.now(),zip=new JSZip(),used=new Set(),sum=[],extraHead=[],items=[];let first="",last="",skipped=[];
+  g(p+"_shbox").classList.add("hide");g(p+"_shmsg").textContent="";SHARE[p]=null;
   const fname=(res)=>{let n=`${region}_${safe(res.plant)}_${res.meta.first}_to_${res.meta.last}.csv`,k=2;while(used.has(n))n=n.replace(/(_\d+)?\.csv$/,`_${k++}.csv`);used.add(n);return n};
   const add=(res,extra)=>{
-    if(res.rows.length){zip.file(fname(res),KD.toCSV(res));if(!first||res.meta.first<first)first=res.meta.first;if(res.meta.last>last)last=res.meta.last}
-    sum.push(sumRow(res,extra));
+    const row=sumRow(res,extra);
+    if(res.rows.length){const text=KD.toCSV(res);zip.file(fname(res),text);if(!first||res.meta.first<first)first=res.meta.first;if(res.meta.last>last)last=res.meta.last;
+      if(window.REHIST)items.push({region,plant:res.plant,file:REHIST.stem(region+"_"+safe(res.plant)),csv:text,status:row[6],checks:row[7]})}
+    sum.push(row);
   };
   try{
     if(region==="NRPC"){
@@ -3072,6 +3161,7 @@ async function run(region){
     const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}},m=>{const el=g(p+"_prog");el.max=100;el.value=m.percent});
     const name=`${region}_all_plants_${first||"no-data"}_to_${last||"no-data"}.zip`;
     save(blob,name);U.done();
+    if(items.length&&await (window.READMIN||Promise.resolve(false))){SHARE[p]=items;g(p+"_shbox").classList.remove("hide");g(p+"_share").textContent=`Save these ${nf(items.length)} plants to the shared library (for every user)`}
     const ok=sum.filter(r=>r[6]==="OK").length,wn=sum.filter(r=>r[6]==="Warning").length,er=sum.filter(r=>r[6]==="Error").length,recs=sum.reduce((a,r)=>a+r[4],0);
     U.msg(`Done in ${Math.round((Date.now()-t0)/1000)} s. ${nf(sum.length)} plant(s), ${nf(recs)} records, ${first} to ${last}. Downloaded ${name} (${(blob.size/1048576).toFixed(1)} MB).`);
     const bad=sum.filter(r=>r[6]!=="OK");
@@ -3080,6 +3170,16 @@ async function run(region){
   }catch(x){U.done();U.msg("Could not finish: "+x.message+".",true)}
   g(p+"_go").disabled=false;
 }
+const SHARE={};
+["na","wa","sa"].forEach(p=>g(p+"_share").onclick=async()=>{
+  const items=SHARE[p];if(!items||!window.REHIST)return;
+  const m=(t,e)=>{g(p+"_shmsg").textContent=t;g(p+"_shmsg").className=e?"err":"note"},el=g(p+"_shprog");
+  g(p+"_share").disabled=true;
+  try{const r=await REHIST.share(items,(i,n,t)=>{el.classList.toggle("hide",i>=n);el.max=n||1;el.value=i;if(i<n)m(`Saving ${i+1} of ${n}: ${t}`)});
+    m(r.text,!r.ok.length);if(r.ok.length&&!r.bad.length)SHARE[p]=null}
+  catch(x){el.classList.add("hide");m("Could not save: "+x.message,true)}
+  g(p+"_share").disabled=!SHARE[p];
+});
 g("na_go").onclick=()=>run("NRPC");g("wa_go").onclick=()=>run("WRPC");g("sa_go").onclick=()=>run("SRPC");
 ["na","wa","sa"].forEach(p=>g(p+"_file").addEventListener("change",()=>{const n=g(p+"_file").files.length;g(p+"_msg").textContent=n?`${n} file(s) chosen. Click the button to extract every plant.`:"";g(p+"_msg").className="note";g(p+"_sum").innerHTML=""}));
 })();
@@ -3141,8 +3241,8 @@ const RPC={
  ERPC:["bihar","jharkhand","odisha","west bengal","sikkim","andaman"],
  NERPC:["assam","arunachal pradesh","manipur","meghalaya","mizoram","nagaland","tripura"]};
 function regionOf(state){const s=String(state||"").toLowerCase().trim();if(!s)return null;for(const r in RPC)if(RPC[r].some(x=>s===x||s.includes(x)))return r;return null}
-const defPlant=()=>({type:"solar",loc:"",cty:"",lat:"",lon:"",region:"",solarMW:"",pr:0.8,windMW:"",ci:3,rs:12,co:25});
-function plantRead(){return {type:g("dtype").value||"solar",loc:g("dloc").value.trim(),cty:g("dcty").value.trim(),lat:g("dlat").value.trim(),lon:g("dlon").value.trim(),region:g("dgeo").dataset.region||"",solarMW:+g("dsolmw").value||"",pr:+g("dpr").value||0.8,windMW:+g("dwindmw").value||"",ci:+g("dci").value||3,rs:+g("drs").value||12,co:+g("dco").value||25}}
+const defPlant=()=>({type:"solar",loc:"",cty:"",lat:"",lon:"",region:"",solarMW:"",pr:0.8,windMW:"",ci:3,rs:12,co:25,conn:""});
+function plantRead(){return {type:g("dtype").value||"solar",loc:g("dloc").value.trim(),cty:g("dcty").value.trim(),lat:g("dlat").value.trim(),lon:g("dlon").value.trim(),region:g("dgeo").dataset.region||"",solarMW:+g("dsolmw").value||"",pr:+g("dpr").value||0.8,windMW:+g("dwindmw").value||"",ci:+g("dci").value||3,rs:+g("drs").value||12,co:+g("dco").value||25,conn:g("dconn").value}}
 function typeShow(){const t=g("dtype").value;g("dsolbox").classList.toggle("hide",t==="wind");g("dwindbox").classList.toggle("hide",t==="solar")}
 function geoNote(state,label,region){
   const r=region||regionOf(state);g("dgeo").dataset.region=r||"";
@@ -3151,7 +3251,7 @@ function geoNote(state,label,region){
 }
 function plantFill(p){
   p=Object.assign(defPlant(),p||{});
-  g("dtype").value=p.type;g("dloc").value=p.loc;g("dcty").value=p.cty;g("dlat").value=p.lat;g("dlon").value=p.lon;
+  g("dtype").value=p.type;g("dloc").value=p.loc;g("dcty").value=p.cty;g("dlat").value=p.lat;g("dlon").value=p.lon;g("dconn").value=p.conn||"";
   g("dsolmw").value=p.solarMW;g("dpr").value=p.pr;g("dwindmw").value=p.windMW;g("dci").value=p.ci;g("drs").value=p.rs;g("dco").value=p.co;
   g("dgeo").dataset.region=p.region||"";g("dgeo").textContent=p.region?`Grid region: ${p.region}.`:"";typeShow();
 }
@@ -3348,11 +3448,13 @@ const CAUSE={
  vari:["Intermittent output (cloud or wind variability)","Use more frequent revisions, short-term nowcasting (satellite cloud or hourly wind updates) and, if possible, storage or smoothing to absorb fast swings."],
  cons:["Schedule set below what the plant could deliver (conservative scheduling)","Raise the schedule floor and revise upward sooner when actual output stays above the schedule."],
  over:["Schedule consistently above what the plant delivered (over-forecast)","Apply a bias correction learned from recent days, and compare weather forecasts in Weather & Forecasting."],
+ tras:["TRAS down instruction from the grid operator","These blocks fall in a TRAS down (back-down) period you uploaded. Make sure the instruction is recorded with the RLDC so the reduced generation is not charged as your deviation."],
+ grid:["Generation reduced by the grid (T-GNA quantum cut / NOC reduced, or TRAS down)","Output was held flat below the schedule, which looks like an instructed reduction rather than weather. Check for an SLDC/RLDC curtailment, TRAS down instruction or a reduced T-GNA quantum (NOC) for these blocks, and get it recorded so the blocks can be excluded from deviation."],
  other:["Unclassified","Look at these episodes individually with SCADA and weather data."]};
 const MS=x=>String(x);
 function anBuild(cur,thr){
   const cfg=cur.meta.cfg,k=cfg.limits.length,days=cur.days;thr=Math.min(Math.max(thr||1,1),k);
-  const hasAvc=days.some(d=>d.rows.some(r=>r.v>0)),type=(spvs[spvIdx()].plant||{}).type||"solar";
+  const hasAvc=days.some(d=>d.rows.some(r=>r.v>0)),type=(spvs[spvIdx()].plant||{}).type||"solar",conn=(spvs[spvIdx()].plant||{}).conn||"";
   const hours=Array.from({length:24},()=>({n:0,sd:0,sa:0,ui:0,oi:0,pay:0,recv:0,ss:0,sact:0,dayS:[]}));
   const T={act:0,within:0,ui:0,oi:0,sumAbs:0,sumDev:0,sq:0,sumA:0,sumS:0,sumAvc:0,pay:0,recv:0,sx:[],ax:[]};
   const daily=[],eps=[],hm=[];
@@ -3400,7 +3502,12 @@ function anBuild(cur,thr){
     [-3,-2,-1,1,2,3].forEach(sh=>{let e=0;for(let j=i0;j<=i1;j++){const q=B[Math.min(B.length-1,Math.max(0,j+sh))];e+=Math.abs(B[j].a-q.s)}best=Math.min(best,e)});
     const rr=seg.filter(b=>b.s>0.01*A).map(b=>b.a/b.s),rm=avg(rr),rcv=rm>0?Math.sqrt(avg(rr.map(x=>(x-rm)**2)))/rm:0;   // a steady ratio means a scale error, not a timing error
     const shifted=len>=2&&err0>0&&best<=0.4*err0&&rcv>0.15;
-    if(ep.dir==="UI"&&prev&&prev.a>0.05*A&&B[i0].a<=0.4*prev.a&&B[i0].s>=0.8*prev.s){key="trip";ev=`output fell from ${p1(prev.a)} to ${p1(B[i0].a)} MW in one block while the schedule held at ${p1(B[i0].s)} MW`}
+    const d0=Date.UTC(+ep.date.slice(0,4),+ep.date.slice(5,7)-1,+ep.date.slice(8,10))/6e4,spvN=String(cur.meta.spv||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+    const tras=ep.dir==="UI"&&(window.TRASOUT||[]).find(o=>(o.plant==="*"||String(o.plant).toLowerCase().replace(/[^a-z0-9]+/g,"")===spvN)&&o.from<d0+(i1+1)*15&&o.to>d0+i0*15);
+    const flat=len>=3&&Math.max(...seg.map(b=>b.a))-Math.min(...seg.map(b=>b.a))<=0.02*A&&aM>0.05*A&&aM<0.9*A&&aM<0.9*sM&&(!prev||prev.a>=aM-0.02*A);
+    if(tras){key="tras";ev=`TRAS down ${tras.txt}${tras.el?" ("+tras.el+")":""}; actual ${p1(aM)} MW against a schedule of ${p1(sM)} MW`}
+    else if(ep.dir==="UI"&&flat){key="grid";ev=`output held flat at about ${p1(aM)} MW (${p1(pct(aM,A))}% of capacity) for ${len} blocks against a schedule of ${p1(sM)} MW`+(conn==="tgna"?"; the plant is on T-GNA, so a reduced T-GNA quantum (NOC) is a likely reason":"")}
+    else if(ep.dir==="UI"&&prev&&prev.a>0.05*A&&B[i0].a<=0.4*prev.a&&B[i0].s>=0.8*prev.s){key="trip";ev=`output fell from ${p1(prev.a)} to ${p1(B[i0].a)} MW in one block while the schedule held at ${p1(B[i0].s)} MW`}
     else if(ep.dir==="UI"&&len>=2&&seg.every(b=>b.a<=0.05*A&&b.s>=0.15*A)){key="trip";ev=`output stayed near zero for ${len} blocks while ${p1(sM)} MW was scheduled`}
     else if(ep.dir==="UI"&&hasAvc&&sM>1.02*A){key="cap";ev=`average schedule ${p1(sM)} MW was above the declared capacity ${p1(A)} MW`}
     else if(edge&&rampS>=0.03){key="ramp";ev=`episode is within 2 hours of the start or end of generation and the schedule changes by ${p1(rampS*100)}% of capacity per block`}
@@ -4169,11 +4276,12 @@ drawList();
     fill2();
     g("pc_fdate").value=g("pc_fdate").value||new Date().toLocaleDateString("en-CA");
     if(!g("pc_rate").value)g("pc_rate").value=(g("dppa")&&+g("dppa").value>0?+g("dppa").value:2.5).toFixed(2);
-    S.out=(await get("outages"))||[];S.freq=(await get("freq"))||[];
+    S.out=(await get("outages"))||[];S.freq=(await get("freq"))||[];window.TRASOUT=S.out;
     msg("pc_omsg",S.out.length?`${S.out.length} TRAS down period(s) loaded (saved in this browser).`:"No TRAS down loaded.");
     msg("pc_fmsg",S.freq.length?`${inr(S.freq.length)} frequency value(s) loaded (saved in this browser).`:"No frequency loaded.");
   }
   g("t10").addEventListener("click",start);
+  get("outages").then(v=>{if(v&&!window.TRASOUT)window.TRASOUT=v});
   if(!g("p10").classList.contains("hide"))start();
 
   /* ---------- date pickers limited to the dates with published data ---------- */
@@ -4278,11 +4386,11 @@ drawList();
       rows.forEach((r,n)=>{if(!r.some(c=>String(c).trim()))return;const a=toMin(r[iF]),b=toMin(r[iT]);
         if(!(a<b)){if(String(r[iF]).trim()||String(r[iT]).trim())bad.push(n+2);return}
         out.push({region:iR>=0?String(r[iR]).trim().toUpperCase():"",plant:String(r[iP]).trim(),el:iE>=0?String(r[iE]):"",from:a,to:b,txt:`${String(r[iF]).trim()} to ${String(r[iT]).trim()}`,rem:iX>=0?String(r[iX]):""})});
-      S.out=out;await put("outages",out);
+      S.out=out;window.TRASOUT=out;await put("outages",out);
       msg("pc_omsg",`${out.length} TRAS down period(s) loaded and saved in this browser.`+(bad.length?` Skipped row(s) ${bad.slice(0,10).join(", ")}: start and end must be valid and the end after the start.`:""),!out.length);
     }catch(x){msg("pc_omsg","Could not read the TRAS down file: "+x.message,true)}
   };
-  g("pc_oclr").onclick=async()=>{S.out=[];await put("outages",null);msg("pc_omsg","TRAS down cleared.")};
+  g("pc_oclr").onclick=async()=>{S.out=[];window.TRASOUT=[];await put("outages",null);msg("pc_omsg","TRAS down cleared.")};
 
   /* ---------- frequency ---------- */
   g("pc_ftpl").onclick=()=>{
@@ -4485,7 +4593,8 @@ drawList();
       dsmReceive({name:p.plant,type:g("pa_type").value,region:p.region,source:p.region,days,missS:b.missS,missA:b.missA});
       g("t11").click();
       if(typeof dCur==="undefined"||!dCur||dCur.meta.spv.toLowerCase()!==p.plant.toLowerCase())throw new Error((g("dmsg").textContent||"it could not be calculated").replace(/ ?Open 'Deviation analysis & RCA'.*$/,""));
-      mine=true;bring();anRender();dRenderDay();
+      g("dconn").value=g("pa_conn").value;const sp=spvs[spvIdx()];sp.plant=Object.assign(sp.plant||{},{conn:g("pa_conn").value});spvSave();
+      mine=true;bring();anRender(true);dRenderDay();
       msg("pa_msg",`${p.plant}: ${days.length} day(s), ${days[0].date} to ${days[days.length-1].date}.`);
       g("pa_rca").scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){msg("pa_msg","Could not analyse this plant: "+x.message,true)}
