@@ -44,6 +44,7 @@ function overview(){
     ['Credits used (30 days)',num(used,2),D.billing?'charged to users':'billing is off: nothing charged','billing',''],
     ['Credits left with users',num(bal,2),'total of all balances','billing',''],
     ['Amount collected',`₹ ${num(paid,2)}`,paid?`₹ ${num(paid30,2)} in the last 30 days`:'online payments not connected yet','billing',''],
+    ['Due for erasing',num((D.due||[]).length),'unused accounts (Privacy Notice)','users',''],
     ['Billing',D.billing?'ON':'OFF',D.billing?'users pay credits per use':'everything is free','billing','']];
   el('tiles').replaceChildren(...T.map(([k,v,s,tab,f])=>h('div',{class:'tile click',title:'Open',onclick:()=>{show(tab);if(f){el('u_f').value=f;users()}}},[h('div',{class:'k',text:k}),h('div',{class:'v',text:v}),h('div',{class:'s',text:s})])));
   el('online').replaceChildren(on.length?h('table',{class:'t'},[h('thead',{},h('tr',{},['User','Where','Last signal'].map(x=>h('th',{text:x})))),
@@ -95,6 +96,16 @@ function users(){
 }
 el('u_q').addEventListener('input',users);el('u_f').addEventListener('change',users);
 
+function due(){
+  const list=D.due||[];
+  el('due-list').replaceChildren(list.length?h('table',{class:'t'},[h('thead',{},h('tr',{},['User','Last active','Rule','Credits left','Paid before',''].map(t=>h('th',{text:t})))),
+    h('tbody',{},list.map(d=>h('tr',{},[h('td',{text:d.email}),h('td',{text:ist(d.last_active)+' ('+ago(d.last_active)+')'}),h('td',{text:d.rule}),
+      h('td',{text:num(d.balance,2)}),h('td',{text:d.paid?'Yes':'No'}),
+      h('td',{},h('button',{type:'button',text:'Erase account',onclick:()=>{
+        if(!confirm(`Erase ${d.email} permanently?\n\nTheir account, site rights, credits, usage and questions are deleted and cannot be restored.`+(d.paid?' Payment records are kept in the archive.':'')))return;
+        if(prompt('Type ERASE to confirm.')!=='ERASE')return msg('Not erased.');
+        act(()=>post('/admin-action',{op:'delete',uid:d.uid}),`${d.email} was erased.`)}}))])))]):h('p',{class:'muted',text:'No accounts are due for erasing.'}));
+}
 /* ---------- queries ---------- */
 function queries(only){
   const f=el('q_f').value,list=D.queries.filter(q=>(!f||q.status===f)&&(!only||q.email===only));
@@ -162,7 +173,7 @@ async function load(){
   if(!r.ok){msg(r.status===403?'This page is for the Admin only.':'Could not load the dashboard. Try Refresh.',true);return}
   D=await r.json();
   el('whoami').textContent='Signed in as '+D.me;el('updated').textContent='Updated '+ist(D.now);
-  overview();users();queries();billing();operators().catch(e=>msg(e.message,true));
+  overview();users();due();queries();billing();operators().catch(e=>msg(e.message,true));
 }
 el('refresh').onclick=()=>load();
 show(['overview','users','queries','billing','operator'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');

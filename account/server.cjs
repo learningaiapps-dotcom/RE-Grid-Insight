@@ -128,6 +128,12 @@ http.createServer(async(req,res)=>{
         if(b.op==='access'&&/^[a-f0-9-]{36}$/.test(b.uid)&&sites.includes(b.site)&&['approved','revoked','pending'].includes(b.status)){
           await api('/rest/v1/rpc/regrid_set_access',token,'POST',{target:b.uid,site_id:b.site,new_status:b.status});return json({});
         }
+        if(b.op==='delete'&&/^[a-f0-9-]{36}$/.test(b.uid)){
+          // erase an account (payment records are archived first); the administrator's own account cannot be erased
+          try{await api('/rest/v1/rpc/regrid_admin_delete_user',token,'POST',{target:b.uid})}
+          catch(e){if(e.status===400){res.writeHead(400);return res.end('This account could not be erased.')}throw e}
+          return json({});
+        }
         if(b.op==='reset'&&typeof b.email==='string'&&b.email.length<=254){
           // emails the user a password recovery code; they set a new password with "Forgot password?" on the sign-in page
           await api('/auth/v1/recover',null,'POST',{email:b.email.trim()});return json({});
@@ -232,14 +238,15 @@ http.createServer(async(req,res)=>{
     if(p==='/my-queries')return json(await api('/rest/v1/regrid_queries?select=id,subject,message,status,reply,created_at,replied_at&order=created_at.desc&limit=50&user_id=eq.'+user.id,token));
     if(p==='/admin-data'){
       if(!admin){res.writeHead(403);return res.end('Administrator required.')}
-      const [users,queries,credits,prices,settings,summary,consents]=await Promise.all([
+      const [users,queries,credits,prices,settings,summary,consents,due]=await Promise.all([
         api('/rest/v1/rpc/regrid_admin_users',token,'POST',{}),api('/rest/v1/rpc/regrid_admin_queries',token,'POST',{}),
         api('/rest/v1/rpc/regrid_admin_credit_log',token,'POST',{}),api('/rest/v1/regrid_prices?select=action,label,credits&order=action',token),
         api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token),api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:30}),
-        api('/rest/v1/rpc/regrid_admin_consents',token,'POST',{}).catch(()=>[])]);
+        api('/rest/v1/rpc/regrid_admin_consents',token,'POST',{}).catch(()=>[]),
+        api('/rest/v1/rpc/regrid_admin_due_delete',token,'POST',{}).catch(()=>[])]);
       const terms=new Map((consents||[]).map(c=>[c.uid,c]));
       for(const u of users){const c=terms.get(u.uid);u.terms_version=c?.version||null;u.terms_at=c?.accepted_at||null}
-      return json({users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
+      return json({due:due||[],users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
     }
     if(p==='/billing'){
       // the signed-in user's credits and recent use; the administrator also gets prices, the switch and usage per user
