@@ -24,6 +24,12 @@
         <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password" aria-describedby="password-hint" minlength="6" required>
         <small id="password-hint">Use at least 6 characters.</small>
+        <div class="caution" role="note">
+          <b>Caution: check the data yourself.</b>
+          Data and results on RE Grid Insight are fetched online or read from published files and calculated by software. They can be incomplete, out of date or wrong. Always verify them with the official sources and your own records before you rely on them. RE Grid Insight and its owner are not responsible for any loss or legal consequence arising from their use.
+        </div>
+        <label class="agree"><input id="agree" type="checkbox" required>
+          <span>I have read and agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use &amp; Disclaimer</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a> (Digital Personal Data Protection Act, 2023). I will check all data myself before relying on it.</span></label>
         <button id="submit" class="primary" type="submit">Sign in</button>
       </form>
       <p class="switch"><span id="switch-prompt">New to RE Grid Insight?</span> <button id="switch-mode" type="button" class="link">Create account</button></p>
@@ -72,7 +78,8 @@
           <tbody id="operator-approvals"></tbody>
         </table></div>
       </section>
-<button data-action="logout" type="button">Sign out</button></section>
+<button data-action="logout" type="button">Sign out</button>
+      <p class="legal-links"><a href="/terms">Terms of Use &amp; Disclaimer</a> · <a href="/privacy">Privacy Notice</a></p></section>
     <p role="status" id="message"></p>
   </div>
 </main>

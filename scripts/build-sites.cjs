@@ -77,6 +77,9 @@ for (const site of sites) {
     ? '<strong aria-current="page">' + escape(other.title) + '</strong>'
     : '<a href="' + siteUrl(other) + '">' + escape(other.title) + '</a>').join("") +
     (process.env.RE_GRID_DSM_URL === "/dsm/" ? '<a href="/">My sites</a>' : '<a href="https://re-grid-accounts.onrender.com/">Sign in</a>');
+  // caution note on every page, with the Terms of Use & Disclaimer and the Privacy Notice (served by the sign-in portal)
+  const legal = process.env.RE_GRID_DSM_URL === "/dsm/" ? "" : "https://re-grid-accounts.onrender.com";
+  const caution = `<footer class="site-caution" role="note"><b>Caution:</b> data and results here are fetched online or read from published files and calculated by software, and can be incomplete or wrong. Check them yourself with the official sources before relying on them; RE Grid Insight is not responsible for decisions based on them. <a href="${legal}/terms" target="_blank" rel="noopener">Terms of Use &amp; Disclaimer</a> · <a href="${legal}/privacy" target="_blank" rel="noopener">Privacy Notice</a></footer>`;
   // portal copies only: tell the portal every 2 minutes that this signed-in user is active (Admin dashboard "online now")
   const seen = process.env.RE_GRID_DSM_URL === "/dsm/" ? inline(`(function(){let off=false;const ping=()=>{if(off||document.hidden)return;
 fetch("/seen",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({site:${JSON.stringify(site.id)}})})
@@ -85,7 +88,7 @@ fetch("/seen",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"
     const bessPage = read("bess-operations.html")
       .replace("</head>", '<link rel="stylesheet" href="site-ui.css"></head>')
       .replace("<body>", '<body><div class="grid-site">' + shellHeader(nav) + '</div>')
-      .replace("</body>", seen + "</body>");
+      .replace("</body>", '<div class="grid-site">' + caution + '</div>' + seen + "</body>");
     copyFileSync(path.join(root, "site-ui.css"), path.join(out, "site-ui.css"));
     writeFileSync(path.join(out, "index.html"), bessPage);
     mkdirSync(path.join(out, "vendor"), {recursive:true});
@@ -189,6 +192,7 @@ ${shellHeader(nav)}
 ${groups ? `<div class="site-groups" role="group" aria-label="Choose a section">${groups.map((gr, i) => `<button type="button" data-group="${i}" aria-pressed="false"><strong>${escape(gr.name)}</strong><span>${escape(gr.detail)}</span></button>`).join("")}</div>` : ""}
 <div class="site-tools" role="group" aria-label="Choose a tool">${siteTabsMarkup}</div>
 ${panels}</main>
+${caution}
 <div id="tipbox"></div>
 ${tabCode}${scripts}${start}${picker}
 </body></html>`);

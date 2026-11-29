@@ -3,6 +3,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const sites=['dsm','maps','forecast','bess'];
+const TERMS_VERSION='2026-11-29'; // change together with account.js when the terms change
 const base=process.env.SUPABASE_URL;
 const key=process.env.SUPABASE_PUBLISHABLE_KEY;
 if(!base?.startsWith('https://') || !key) throw Error('Configure Supabase project URL and publishable key');
@@ -62,9 +63,11 @@ http.createServer(async(req,res)=>{
       const b=JSON.parse(raw);
       if(p==='/logout'){cookie('',0);if(token)await api('/auth/v1/logout?scope=local',token,'POST',{});return json({})}
       if(['/signup','/login','/recover'].includes(p)){
+        // signing in or creating an account needs the Terms of Use & Disclaimer and Privacy Notice to be accepted
+        if(p!=='/recover'&&(b.accepted!==true||b.version!==TERMS_VERSION)){res.statusCode=400;return json({message:'Please tick the box to accept the Terms of Use & Disclaimer and the Privacy Notice.'})}
         const route={'/signup':'signup','/login':'token?grant_type=password','/recover':'recover'}[p];
         const data=await api('/auth/v1/'+route,null,'POST',p==='/recover'?{email:b.email}:{email:b.email,password:b.password});
-        if(p==='/login')cookie(data.access_token,data.expires_in);
+        if(p==='/login'){cookie(data.access_token,data.expires_in);await api('/rest/v1/rpc/regrid_consent',data.access_token,'POST',{ver:TERMS_VERSION}).catch(()=>{})}
         return json({});
       }
       if(p==='/reset'){
@@ -195,6 +198,8 @@ http.createServer(async(req,res)=>{
       '/account.js': ['account.js', 'text/javascript'],
       '/account.css': ['account.css', 'text/css'],
       '/admin': ['admin.html', 'text/html'],
+      '/terms': ['terms.html', 'text/html'],
+      '/privacy': ['privacy.html', 'text/html'],
       '/admin.js': ['admin.js', 'text/javascript'],
       '/renewable.webp': ['renewable.webp', 'image/webp']
     };
@@ -227,10 +232,13 @@ http.createServer(async(req,res)=>{
     if(p==='/my-queries')return json(await api('/rest/v1/regrid_queries?select=id,subject,message,status,reply,created_at,replied_at&order=created_at.desc&limit=50&user_id=eq.'+user.id,token));
     if(p==='/admin-data'){
       if(!admin){res.writeHead(403);return res.end('Administrator required.')}
-      const [users,queries,credits,prices,settings,summary]=await Promise.all([
+      const [users,queries,credits,prices,settings,summary,consents]=await Promise.all([
         api('/rest/v1/rpc/regrid_admin_users',token,'POST',{}),api('/rest/v1/rpc/regrid_admin_queries',token,'POST',{}),
         api('/rest/v1/rpc/regrid_admin_credit_log',token,'POST',{}),api('/rest/v1/regrid_prices?select=action,label,credits&order=action',token),
-        api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token),api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:30})]);
+        api('/rest/v1/regrid_settings?select=value&key=eq.billing_on',token),api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:30}),
+        api('/rest/v1/rpc/regrid_admin_consents',token,'POST',{}).catch(()=>[])]);
+      const terms=new Map(consents.map(c=>[c.uid,c]));
+      for(const u of users){const c=terms.get(u.uid);u.terms_version=c?.version||null;u.terms_at=c?.accepted_at||null}
       return json({users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
     }
     if(p==='/billing'){

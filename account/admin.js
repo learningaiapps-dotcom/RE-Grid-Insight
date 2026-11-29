@@ -74,7 +74,8 @@ function users(){
     return h('tr',{},[
       h('td',{},[h('b',{text:u.email}),isAdmin?h('span',{class:'chip ok',style:'margin-left:.35rem',text:'Admin'}):null,h('br'),
         h('span',{class:'muted',text:`ID ${u.uid.slice(0,8)} · signs in with ${u.provider==='email'?'email & password':u.provider}`}),h('br'),
-        u.confirmed?h('span',{class:'muted',text:'Email confirmed'}):h('span',{class:'chip wait',text:'Email not confirmed'})]),
+        u.confirmed?h('span',{class:'muted',text:'Email confirmed'}):h('span',{class:'chip wait',text:'Email not confirmed'}),h('br'),
+        u.terms_at?h('span',{class:'muted',text:'Terms & privacy accepted '+ist(u.terms_at)}):h('span',{class:'chip none',text:'Terms not accepted yet'})]),
       h('td',{text:ist(u.created_at)}),
       h('td',{text:ist(u.last_sign_in)}),
       h('td',{},[online(u)?h('span',{class:'dot'}):null,ago(u.last_seen),u.last_seen?h('br'):null,u.last_seen?h('span',{class:'muted',text:WHERE[u.last_site]||u.last_site||'Portal'}):null]),

@@ -105,6 +105,7 @@ async function render(){
     await renderOperatorAdmin();
   }
 }
+const TERMS_VERSION = '2026-11-29';
 let signup = false;
 function setMode(register) {
   signup = register;
@@ -121,7 +122,9 @@ async function complete(action) {
   await post(action, {
     email: el('email').value.trim(),
     password: el(passwordField).value,
-    code: el('code').value.trim()
+    code: el('code').value.trim(),
+    accepted: el('agree').checked,
+    version: TERMS_VERSION
   });
   el(passwordField).value = '';
   if (action === 'reset') el('code').value = '';

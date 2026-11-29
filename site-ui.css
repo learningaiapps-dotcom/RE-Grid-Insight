@@ -103,3 +103,7 @@
 .feature-groups label {display:flex;align-items:center;gap:8px;padding:4px;cursor:pointer}
 .feature-groups input {width:auto;accent-color:var(--accent)}
 .grid-site .feature-off {display:none!important}
+
+/* caution note at the bottom of every site */
+.site-caution{max-width:1200px;margin:28px auto 18px;padding:12px 16px;border:1px solid #f0c36d;border-left:5px solid #b45309;border-radius:10px;background:#fff7e6;color:#4a3410;font-size:13px;line-height:1.5}
+.site-caution a{color:#7c3a06;font-weight:600}
