@@ -595,10 +595,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 th,#p9 td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 #p9 th:first-child,#p9 td:first-child,#p9 .qc-l{text-align:left}
 #p9 thead th{background:var(--bg);font-size:13px}
-#p9 .qc-pu{display:grid;grid-template-columns:90px 1fr 80px;gap:10px;align-items:center;margin:8px 0;font-size:14px;max-width:760px}
+#p9 .qc-pu{display:grid;grid-template-columns:minmax(90px,210px) 1fr 80px;gap:10px;align-items:center;margin:8px 0;font-size:14px;max-width:900px}
 #p9 .qc-trk{height:24px;background:var(--bg);border-radius:5px}
 #p9 .qc-trk div{height:24px;border-radius:5px}
-#p9 .qc-dv{display:grid;grid-template-columns:90px 1fr 1fr 230px;gap:0 10px;align-items:center;padding:5px 0;min-width:820px}
+#p9 .qc-dv{display:grid;grid-template-columns:minmax(90px,210px) 1fr 1fr 230px;gap:0 10px;align-items:center;padding:5px 0;min-width:940px}
 #p9 .qc-side{display:flex;height:30px}
 #p9 .qc-side.l{justify-content:flex-end;border-right:2px solid var(--ink)}
 #p9 .qc-side div{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap}
@@ -629,7 +629,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="qp_common" checked> Only dates every chosen QCA has (fair comparison)</label>
 </div>
 <div class="tools"><button type="button" id="qp_go">Compare QCAs</button><span id="qp_msg" class="note" role="status"></span></div>
-<div id="qp_res"></div>
+<div id="qp_out" class="hide">
+  <div class="tools"><button type="button" class="alt" id="qp_xl">Download Excel</button><button type="button" class="alt" id="qp_pdf">Print / save as PDF</button></div>
+  <div id="qp_res"></div>
+</div>
 </div>
 <div id="qc_mode2" class="hide">
 <p class="note" style="margin:0 0 10px">Compare forecasting agencies on the same plant and the same period, using schedule files from each QCA. Files are processed in this browser only.</p>
@@ -4095,8 +4098,29 @@ g("qc_sample").onclick=()=>{
 };
 
 /* ---------- compare ---------- */
-let last=null;
 g("qc_go").onclick=()=>{try{compare()}catch(x){qmsg("The comparison failed: "+x.message,true)}};
+/* ---------- shared: statistics of one QCA from day rows {date, rows:[{s,a,v,p}]} ---------- */
+function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
+  const o={name,color,sched:0,act:0,pay:0,recv:0,loss:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[],errSum:0,errN:0};
+  for(const d of days){
+    const out=dCompute(d.rows,ppa,avc,"slice",cfgOf(d.date)),sm=out.sum;
+    o.sched+=sm.sched;o.act+=sm.act;o.pay+=sm.pay;o.recv+=sm.recv;o.loss+=sm.loss||0;
+    out.blocks.forEach(b=>{const li=b.sl.reduce((m,x,j)=>Math.abs(x)>1e-9?j:m,-1);b.pb.forEach((x,j)=>o.payBand[j]+=x);b.rb.forEach((x,j)=>o.recBand[j]+=x);
+      if(!(b.s>0)&&!(b.a>0)){o.night++;return}
+      if(b.avc>0){o.errSum+=Math.abs(b.dev)/b.avc*100;o.errN++}
+      if(li<0||Math.abs(b.dev)<1e-9){o.none++;return}(b.dev<0?o.u:o.o)[li]++});
+    o.days.push({date:d.date,net:sm.pay-sm.recv});
+  }
+  o.net=o.pay-o.recv;o.pu=o.act>0?o.net/(o.act*1000)*100:NaN;o.bias=o.act>0?(o.sched-o.act)/o.act*100:0;
+  o.ut=o.u.reduce((a,b)=>a+b,0);o.ot=o.o.reduce((a,b)=>a+b,0);
+  o.gen=o.ut+o.ot+o.none;o.in1=o.gen?(o.none+o.u[0]+o.o[0])/o.gen*100:0;o.err=o.errN?o.errSum/o.errN:NaN;
+  const sh=o.ut+o.ot?o.ut/(o.ut+o.ot)*100:50;o.share=sh;
+  o.tend=sh>=55?"over":sh<=45?"under":"bal";
+  return o;
+}
+
+/* ---------- compare (own plant, uploaded schedules) ---------- */
+const LAST={qc:null,qp:null},FOCUS={qc:0,qp:0},SORT={qc:"pu",qp:"pu"};
 function compare(){
   const act=actualMap();
   if(!act||!act.size)return qmsg("Choose the actual generation first (step 2).",true);
@@ -4115,37 +4139,35 @@ function compare(){
   const limitsChange=dates.some(d=>cfgs.get(d).limits.join()!==cfgs.get(dates[0]).limits.join());
   if(!(ppa>0)&&[...act.values()].some(r=>!(r.p>0)))return qmsg("Enter the PPA rate: some blocks have no price of their own.",true);
   if(!(avc>0)&&[...act.values()].some(r=>!(r.v>0)&&r.a>0))return qmsg("Enter the AvC (MW): the actual data does not give it for every block.",true);
-  const nb=k1+1;
-  const res=list.map((q,qi)=>{
-    const o={name:q.name.trim(),color:COL[qcas.indexOf(q)%COL.length],sched:0,act:0,pay:0,recv:0,loss:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[]};
-    for(const d of dates){
-      const bl=byDate.get(d).sort((a,b)=>a-b),rows=bl.map(b=>{const r=act.get(d+"|"+b);return {s:q.map.m.get(d+"|"+b),a:r.a,v:r.v,p:r.p}});
-      const out=dCompute(rows,ppa,avc,"slice",cfgs.get(d)),s=out.sum;
-      o.sched+=s.sched;o.act+=s.act;o.pay+=s.pay;o.recv+=s.recv;o.loss+=s.loss||0;
-      out.blocks.forEach(b=>{const li=b.sl.reduce((m,x,j)=>Math.abs(x)>1e-9?j:m,-1);b.pb.forEach((x,j)=>o.payBand[j]+=x);b.rb.forEach((x,j)=>o.recBand[j]+=x);if(!(b.s>0)&&!(b.a>0)){o.night++;return}if(li<0||Math.abs(b.dev)<1e-9){o.none++;return}(b.dev<0?o.u:o.o)[li]++});
-      o.days.push({date:d,net:s.pay-s.recv});
-    }
-    o.net=o.pay-o.recv;o.pu=o.act>0?o.net/(o.act*1000)*100:NaN;o.bias=o.act>0?(o.sched-o.act)/o.act*100:0;
-    o.ut=o.u.reduce((a,b)=>a+b,0);o.ot=o.o.reduce((a,b)=>a+b,0);
-    const sh=o.ut+o.ot?o.ut/(o.ut+o.ot)*100:50;o.share=sh;
-    o.tend=sh>=55?"over":sh<=45?"under":"bal";
-    return o;
-  });
+  const res=list.map(q=>qcaStats(q.name.trim(),COL[qcas.indexOf(q)%COL.length],
+    dates.map(d=>({date:d,rows:byDate.get(d).sort((a,b)=>a-b).map(b=>{const r=act.get(d+"|"+b);return {s:q.map.m.get(d+"|"+b),a:r.a,v:r.v,p:r.p}})})),
+    d=>cfgs.get(d),ppa,avc,k1+1));
   if(res.some(o=>!(o.act>0)))return qmsg("The actual generation in the common blocks is zero, so DSM cost per unit cannot be worked out.",true);
   res.sort((a,b)=>a.pu-b.pu);
-  last={res,dates,cfg:cfgs.get(dates[0]),limitsChange,kept,total,left:total-kept,spv:g("qc_spv").value,rule:g("qc_rule").value,ppa,avc};
-  render(last);
-  qmsg(`Compared ${res.length} QCAs on ${n0(kept)} common blocks (${dates.length} day(s), ${dates[0]} to ${dates[dates.length-1]}).`+(last.left?` ${n0(last.left)} block(s) of actual data were left out because not every QCA covers them.`:""));
+  const ruleTxt=g("qc_rule").value==="plant"?"the plant's own bands":ruleName(g("qc_rule").value==="rpc"?"cerc2024":g("qc_rule").value);
+  render({res,dates,cfg:cfgs.get(dates[0]),limitsChange,kept,total,left:total-kept,spv:g("qc_spv").value,ruleTxt,same:true},"qc");
+  qmsg(`Compared ${res.length} QCAs on ${n0(kept)} common blocks (${dates.length} day(s), ${dates[0]} to ${dates[dates.length-1]}).`+(total-kept?` ${n0(total-kept)} block(s) of actual data were left out because not every QCA covers them.`:""));
 }
 
 /* ---------- words ---------- */
 const tendWord={over:"Over-schedules",under:"Under-schedules",bal:"Balanced"};
 function tendLine(o){return o.tend==="over"?`${pct(o.ut,o.ut+o.ot)}% of blocks under-injected`:o.tend==="under"?`${pct(o.ot,o.ut+o.ot)}% of blocks over-injected`:`${pct(o.ut,o.ut+o.ot)}% under · ${pct(o.ot,o.ut+o.ot)}% over`}
+// saving of the best QCA against the costliest over the period (same plant: difference in net DSM; different plants: the cost-per-unit gap on the best QCA's generation)
+const saving=L=>{const r=L.res,b=r[0],w=r[r.length-1];return L.same?w.net-b.net:(w.pu-b.pu)/100*b.act*1000};
+function mainReason(L){
+  const r=L.res,b=r[0],w=r[r.length-1],lim=L.cfg.limits[0],nb=L.cfg.limits.length+1,top=L.cfg.limits[nb-2];
+  if(b.in1-w.in1>=3)return `mainly because ${Math.round(b.in1)}% of its blocks stayed within ${lim}% of AvC (${esc(w.name)}: ${Math.round(w.in1)}%)`;
+  const bt=b.u[nb-1]+b.o[nb-1],wt=w.u[nb-1]+w.o[nb-1];
+  if(wt>bt)return `mainly because it had fewer blocks beyond ${top}% of AvC (${n0(bt)} against ${n0(wt)})`;
+  if(Math.abs(b.bias)<Math.abs(w.bias))return `mainly because its total schedule was closer to the actual generation (bias ${b.bias>=0?"+":""}${b.bias.toFixed(1)}% against ${w.bias>=0?"+":""}${w.bias.toFixed(1)}%)`;
+  return `with ${Math.round(b.in1)}% of its blocks within ${lim}% of AvC`;
+}
 function conclusion(L){
-  const r=L.res,best=r[0],worst=r[r.length-1],save=worst.net-best.net,yr=save/L.dates.length*365;
+  const r=L.res,best=r[0],worst=r[r.length-1],save=saving(L),yr=save/L.dates.length*365;
   const t=r.map(o=>`${esc(o.name)} ${o.tend==="over"?"over-schedules":o.tend==="under"?"under-schedules":"is balanced"}`).join(", ");
   return `<b>Conclusion.</b> ${esc(best.name)} had the lowest DSM cost: ${puTxt(best)} (net ${best.net>=0?"charge":"gain"} ${money(Math.abs(best.net))}). `+
-    (r.length>1?`It was ${money(save)} better than ${esc(worst.name)} over ${L.dates.length} day(s), about ${money(yr)} a year at this rate. `:"")+
+    (r.length>1?(L.same?`It was ${money(save)} better than ${esc(worst.name)} over ${L.dates.length} day(s), about ${money(yr)} a year at this rate. `
+      :`At ${esc(worst.name)}'s cost per unit, the same generation would have cost ${money(save)} more over ${L.dates.length} day(s). `):"")+
     `Scheduling tendency: ${t}.`;
 }
 function whyList(L,o){
@@ -4157,45 +4179,59 @@ function whyList(L,o){
   else out.push(`Balanced: ${n0(o.ut)} blocks under-injected and ${n0(o.ot)} over-injected (${pct(o.ut,tot)}% / ${pct(o.ot,tot)}%).`);
   if((o.tend==="over"&&o.bias<-1)||(o.tend==="under"&&o.bias>1))out.push(`Note: by block count it ${o.tend==="over"?"over-schedules":"under-schedules"}, but in total energy it scheduled ${o.bias<0?"less":"more"} than the plant generated, so its ${o.tend==="over"?"shortfalls are many but small":"surpluses are many but small"} while a few large deviations go the other way.`);
   out.push(`Scheduled ${n0(o.sched)} MWh against ${n0(o.act)} MWh generated: ${Math.abs(o.bias).toFixed(1)}% ${o.bias>=0?"more":"less"} than the plant produced.`);
+  out.push(`${Math.round(o.in1)}% of its generating blocks stayed within ${c.limits[0]}% of AvC (Band 1); its average error was ${isFinite(o.err)?o.err.toFixed(1):"–"}% of AvC.`);
   const tb=o.payBand[top];if(o.pay>0)out.push(`Band ${nb} under-injection blocks cost ${money(tb)}, ${pct(tb,o.pay)}% of this QCA's total charge.`);
-  if(o.night)out.push(`${n0(o.night)} night or no-generation blocks (no schedule, no output, small auxiliary drawl) are left out of the block counts; they are the same for every QCA. Their charges are still in the totals.`);
+  if(o.night)out.push(`${n0(o.night)} night or no-generation blocks (no schedule, no output, small auxiliary drawl) are left out of the block counts. Their charges are still in the totals.`);
   if(o.days.length>1){const w=o.days.reduce((a,b)=>b.net>a.net?b:a);out.push(`Costliest day: ${w.date}, net ${w.net>=0?"charge":"gain"} ${money(Math.abs(w.net))}.`)}
   return out;
 }
 
-/* ---------- render ---------- */
-let focus=0;
-function render(L){
-  const r=L.res,best=r[0],worst=r[r.length-1],nb=L.cfg.limits.length+1,save=worst.net-best.net;
+/* ---------- render (P = "qc" own plant, "qp" published QCAs) ---------- */
+const SORTS={pu:["Lowest ₹/unit",(a,b)=>a.pu-b.pu],err:["Lowest error",(a,b)=>(a.err||0)-(b.err||0)],in1:["Most blocks in Band 1",(a,b)=>b.in1-a.in1]};
+function sideRows(L,P){
+  return [...L.res].sort(SORTS[SORT[P]][1]).map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td><td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td><td>${isFinite(o.err)?o.err.toFixed(1)+"%":"–"}</td><td>${Math.round(o.in1)}%</td></tr>`).join("");
+}
+function whyBox(L,P){
+  const o=L.res[FOCUS[P]],top=[...o.days].sort((a,b)=>b.net-a.net).slice(0,10);
+  return `<ul class="qc-why">${whyList(L,o).map(x=>`<li>${x}</li>`).join("")}</ul>
+  <div class="tools" style="margin:10px 0 0"><button type="button" class="alt qc-days" aria-expanded="false">Costliest 10 days</button>${L.openRca?`<button type="button" class="alt qc-rca">Open in Deviation analysis &amp; RCA</button>`:""}</div>
+  <div class="qc-daylist hide"><div class="scroll" style="max-height:none"><table><thead><tr><th class="qc-l">Date</th><th>Net DSM (₹ lakh)</th><th>Charge or gain</th></tr></thead><tbody>
+  ${top.map(d=>`<tr><td class="qc-l">${d.date}</td><td>${lakh(d.net)}</td><td>${d.net>=0?"Charge":"Gain"}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+function render(L,P){
+  LAST[P]=L;
+  const r=L.res,best=r[0],worst=r[r.length-1],nb=L.cfg.limits.length+1,save=saving(L),perDay=save/L.dates.length;
   const bn=Array.from({length:nb},(_,j)=>j===0?`up to ${L.cfg.limits[0]}%`:j<nb-1?`${L.cfg.limits[j-1]}–${L.cfg.limits[j]}%`:`beyond ${L.cfg.limits[nb-2]}%`);
   const c=L.cfg,uC=pickShades(UNDER,nb),oC=pickShades(OVER,nb);
-  const ruleTxt=L.rule==="plant"?"the plant's own bands":ruleName(L.rule==="rpc"?"cerc2024":L.rule);
   const maxPu=Math.max(...r.map(o=>o.pu),0.01),maxSide=Math.max(...r.map(o=>Math.max(o.ut,o.ot)),1);
   const seg=(n,col)=>`<div style="width:${(n/maxSide*100).toFixed(2)}%;background:${col};color:${darkText(col)?"#2b1d00":"#fff"}" title="${n0(n)} blocks">${n/maxSide>0.07?n0(n):""}</div>`;
   const tagCol={over:["#fff1e0","#7a3d00"],under:["#e6f0f8","#173f63"],bal:["#e8f4ef","#1b5b3c"]};
-  focus=Math.min(focus,r.length-1);
-  g("qc_res").innerHTML=`
+  SORTS.in1[0]=`Most blocks ≤ ${c.limits[0]}%`;
+  FOCUS[P]=Math.min(FOCUS[P],r.length-1);
+  g(P+"_res").innerHTML=`
   <div class="card"><div class="qc-best">
     <div style="grid-column:span 2"><h2>Lowest DSM cost this period</h2>
-      <div class="qc-big"><span class="qc-dot" style="background:${best.color}" aria-hidden="true"></span>${esc(best.name)} · ${puTxt(best)}</div>
-      <p class="note" style="margin:0;font-size:14px">${esc(L.spv)} · ${L.dates[0]} to ${L.dates[L.dates.length-1]} (${L.dates.length} day(s), ${n0(L.kept)} common blocks) · ${ruleTxt}: ${limitsText(c)}${L.limitsChange?" (the limits change inside the period)":""}.</p></div>
-    ${r.length>1?`<div class="qc-save"><span class="note">Better than ${esc(worst.name)} by</span><b>${money(save)}</b><span class="note">≈ ${money(save/L.dates.length*365)} a year at this rate</span></div>`:""}
+      <div class="qc-big"><span class="qc-dot" style="background:${best.color}" aria-hidden="true"></span>${esc(best.name)} · ${best.net>=0?best.pu.toFixed(1)+" paise per unit":"net gain "+Math.abs(best.pu).toFixed(1)+" paise per unit"}</div>
+      ${r.length>1?`<p style="margin:2px 0 6px;font-size:15px">${L.same?`${money(save)} less DSM than ${esc(worst.name)} for the same plant and the same generation`:`${(worst.pu-best.pu).toFixed(1)} paise per unit less than ${esc(worst.name)}`}, ${mainReason(L)}.</p>`:""}
+      <p class="note" style="margin:0;font-size:13px">${esc(L.spv)} · ${L.dates[0]} to ${L.dates[L.dates.length-1]} (${L.dates.length} day(s), ${n0(L.kept)} ${L.same?"common blocks":"blocks"}) · ${esc(L.ruleTxt)}: ${limitsText(c)}${L.limitsChange?" (the limits change inside the period)":""}.</p></div>
+    ${r.length>1?`<div class="qc-save"><span class="note">Saving vs costliest QCA${L.same?"":` (at ${esc(best.name)}'s generation)`}</span><b>${money(perDay*30).replace(" lakh"," L")} / month</b><span class="note">≈ ${money(perDay*365)} a year at this rate</span></div>`:""}
   </div></div>
 
-  <div class="card"><h2 style="margin:0 0 10px;font-size:17px">Side-by-side</h2>
-  <div class="scroll" style="max-height:none"><table><thead><tr><th>Rank</th><th class="qc-l">QCA</th><th>DSM cost<br><span class="note">paise / unit</span></th><th>Net DSM<br><span class="note">₹ lakh</span></th><th>Payable<br><span class="note">₹ lakh</span></th><th>Receivable<br><span class="note">₹ lakh</span></th><th>Schedule<br><span class="note">MWh</span></th><th>Actual<br><span class="note">MWh</span></th><th>Bias<br><span class="note">sched vs actual</span></th></tr></thead><tbody>
-  ${r.map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td><td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td></tr>`).join("")}
+  <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Side-by-side</h2>
+    <div class="tools" style="margin:0" role="group" aria-label="Sort the table">${Object.entries(SORTS).map(([k,v])=>`<button type="button" class="alt qc-pill qc-sort" data-k="${k}" aria-pressed="${SORT[P]===k}">${esc(v[0])}</button>`).join("")}</div></div>
+  <div class="scroll" style="max-height:none"><table><thead><tr><th>Rank</th><th class="qc-l">QCA</th><th>DSM cost<br><span class="note">paise / unit</span></th><th>Net DSM<br><span class="note">₹ lakh</span></th><th>Payable<br><span class="note">₹ lakh</span></th><th>Receivable<br><span class="note">₹ lakh</span></th><th>Schedule<br><span class="note">MWh</span></th><th>Actual<br><span class="note">MWh</span></th><th>Bias<br><span class="note">sched vs actual</span></th><th>Error<br><span class="note">avg % of AvC</span></th><th>Blocks<br><span class="note">≤ ${c.limits[0]}% of AvC</span></th></tr></thead><tbody class="qc-side-rows">
+  ${sideRows(L,P)}
   </tbody></table></div>
-  <p class="note" style="margin:8px 0 0">DSM cost per unit = net DSM (payable incl. DSM penalty − receivable) ÷ actual generation; a negative value is a net gain. Bias above 0 means the QCA scheduled more energy than the plant generated.</p></div>
+  <p class="note" style="margin:8px 0 0">DSM cost per unit = net DSM (payable incl. DSM penalty − receivable) ÷ actual generation; a negative value is a net gain. Bias above 0 means the QCA scheduled more energy than the plant generated. Error is the average deviation of the generating blocks.</p></div>
 
   <div class="card"><h2 style="margin:0 0 6px;font-size:17px">DSM cost per unit</h2>
-  ${r.map(o=>`<div class="qc-pu" role="img" aria-label="${esc(o.name)}: ${o.pu.toFixed(1)} paise per unit"><b>${esc(o.name)}</b><div class="qc-trk"><div style="width:${Math.max(o.pu/maxPu*100,0).toFixed(1)}%;background:${o.color}"></div></div><span style="text-align:right">${o.pu.toFixed(1)} p${o.pu<0?" (gain)":""}</span></div>`).join("")}</div>
+  ${r.map(o=>`<div class="qc-pu" role="img" aria-label="${esc(o.name)}: ${o.pu.toFixed(1)} paise per unit"><b title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.name)}</b><div class="qc-trk"><div style="width:${Math.max(o.pu/maxPu*100,0).toFixed(1)}%;background:${o.color}"></div></div><span style="text-align:right">${o.pu.toFixed(1)} p${o.pu<0?" (gain)":""}</span></div>`).join("")}</div>
 
   <div class="card"><h2 style="margin:0 0 4px;font-size:17px">Where the blocks fell: direction and band (number of blocks)</h2>
   <p class="note" style="margin:0 0 10px">Left: under-injection (actual below schedule), so the QCA scheduled too high. Right: over-injection (actual above schedule), so the QCA scheduled too low. Bands are % of AvC: ${bn.map((x,j)=>`Band ${j+1} ${x}`).join(", ")}.</p>
   <div style="overflow-x:auto">
     <div class="qc-dv" style="font-size:13px;font-weight:600;color:var(--mute)"><span></span><span style="text-align:right;padding-right:8px">◀ Under-injection · scheduled too high</span><span style="padding-left:8px">Over-injection · scheduled too low ▶</span><span>Tendency</span></div>
-    ${r.map(o=>`<div class="qc-dv"><b style="font-size:14px">${esc(o.name)}</b>
+    ${r.map(o=>`<div class="qc-dv"><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.name)}">${esc(o.name)}</b>
       <div class="qc-side l" role="img" aria-label="${esc(o.name)} under-injection blocks: ${o.u.map((n,j)=>"band "+(j+1)+" "+n).join(", ")}">${o.u.map((n,j)=>({n,j})).reverse().map(x=>seg(x.n,uC[x.j])).join("")}</div>
       <div class="qc-side" style="margin-left:-10px" role="img" aria-label="${esc(o.name)} over-injection blocks: ${o.o.map((n,j)=>"band "+(j+1)+" "+n).join(", ")}">${o.o.map((n,j)=>seg(n,oC[j])).join("")}</div>
       <span class="qc-tag" style="background:${tagCol[o.tend][0]};color:${tagCol[o.tend][1]}">${tendWord[o.tend]} · ${tendLine(o)}</span></div>`).join("")}
@@ -4206,45 +4242,53 @@ function render(L){
     <tr>${bn.map((_,j)=>`<th>Band ${j+1}</th>`).join("")}<th>Total</th>${bn.map((_,j)=>`<th>Band ${j+1}</th>`).join("")}<th>Total</th></tr></thead><tbody>
     ${r.map(o=>`<tr><td class="qc-l"><b>${esc(o.name)}</b></td>${o.u.map((n,j)=>`<td${j===nb-1?' style="font-weight:700;color:#b45309"':""}>${n0(n)}</td>`).join("")}<td><b>${n0(o.ut)}</b></td>${o.o.map((n,j)=>`<td${j===nb-1?' style="font-weight:700;color:#2f6c9e"':""}>${n0(n)}</td>`).join("")}<td><b>${n0(o.ot)}</b></td><td>${n0(o.none)}</td><td>${n0(o.night)}</td></tr>`).join("")}
   </tbody></table></div>
-  <p class="note" style="margin:8px 0 0">Each block is counted once, in the highest band its deviation reached. Night and no-generation blocks (no schedule and no output) are counted separately and left out of the tendency, because they are the same for every QCA.</p></div>
+  <p class="note" style="margin:8px 0 0">Each block is counted once, in the highest band its deviation reached. Night and no-generation blocks (no schedule and no output) are counted separately and left out of the tendency.</p></div>
 
   <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Why each QCA cost what it did</h2>
-    <div class="tools" style="margin:0" role="group" aria-label="Choose a QCA">${r.map((o,i)=>`<button type="button" class="alt qc-pill qc-f" data-i="${i}" aria-pressed="${i===focus}">${esc(o.name)}</button>`).join("")}</div></div>
+    <div class="tools" style="margin:0" role="group" aria-label="Choose a QCA">${r.map((o,i)=>`<button type="button" class="alt qc-pill qc-f" data-i="${i}" aria-pressed="${i===FOCUS[P]}">${esc(o.name)}</button>`).join("")}</div></div>
   <p class="qc-concl">${conclusion(L)}</p>
-  <ul class="qc-why" id="qc_why">${whyList(L,r[focus]).map(x=>`<li>${x}</li>`).join("")}</ul></div>`;
-  g("qc_out").classList.remove("hide");
+  <div class="qc-whybox">${whyBox(L,P)}</div></div>`;
+  g(P+"_out").classList.remove("hide");
 }
-g("qc_res").addEventListener("click",e=>{const b=e.target.closest(".qc-f");if(!b||!last)return;focus=+b.dataset.i;
-  g("qc_res").querySelectorAll(".qc-f").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
-  g("qc_why").innerHTML=whyList(last,last.res[focus]).map(x=>`<li>${x}</li>`).join("")});
+["qc","qp"].forEach(P=>{const box=g(P+"_res");if(!box)return;box.addEventListener("click",e=>{
+  const L=LAST[P];if(!L)return;
+  const f=e.target.closest(".qc-f"),st=e.target.closest(".qc-sort"),dy=e.target.closest(".qc-days"),rc=e.target.closest(".qc-rca");
+  if(f){FOCUS[P]=+f.dataset.i;box.querySelectorAll(".qc-f").forEach(x=>x.setAttribute("aria-pressed",String(x===f)));box.querySelector(".qc-whybox").innerHTML=whyBox(L,P)}
+  else if(st){SORT[P]=st.dataset.k;box.querySelectorAll(".qc-sort").forEach(x=>x.setAttribute("aria-pressed",String(x===st)));box.querySelector(".qc-side-rows").innerHTML=sideRows(L,P)}
+  else if(dy){const d=box.querySelector(".qc-daylist"),open=!d.classList.toggle("hide");dy.setAttribute("aria-expanded",String(open))}
+  else if(rc&&L.openRca)L.openRca(L.res[FOCUS[P]]);
+})});
 
 /* ---------- downloads ---------- */
 const plain=h=>{const d=document.createElement("div");d.innerHTML=h;return d.textContent};
-g("qc_xl").onclick=()=>{
-  if(!last)return;const L=last,r=L.res,nb=L.cfg.limits.length+1;
-  const sum=[["Rank","QCA","DSM cost (paise/unit)","Net DSM (₹)","Payable incl. DSM penalty (₹)","Receivable (₹)","Revenue loss (₹)","Schedule (MWh)","Actual (MWh)","Bias (%)","Tendency"]]
-    .concat(r.map((o,i)=>[i+1,o.name,+o.pu.toFixed(2),+o.net.toFixed(2),+o.pay.toFixed(2),+o.recv.toFixed(2),+o.loss.toFixed(2),+o.sched.toFixed(3),+o.act.toFixed(3),+o.bias.toFixed(2),tendWord[o.tend]]));
+function dlXL(P){
+  const L=LAST[P];if(!L)return;const r=L.res,nb=L.cfg.limits.length+1;
+  const sum=[["Rank","QCA","DSM cost (paise/unit)","Net DSM (₹)","Payable incl. DSM penalty (₹)","Receivable (₹)","Revenue loss (₹)","Schedule (MWh)","Actual (MWh)","Bias (%)","Average error (% of AvC)",`Blocks within ${L.cfg.limits[0]}% of AvC (%)`,"Tendency"]]
+    .concat(r.map((o,i)=>[i+1,o.name,+o.pu.toFixed(2),+o.net.toFixed(2),+o.pay.toFixed(2),+o.recv.toFixed(2),+o.loss.toFixed(2),+o.sched.toFixed(3),+o.act.toFixed(3),+o.bias.toFixed(2),isFinite(o.err)?+o.err.toFixed(2):"",+o.in1.toFixed(1),tendWord[o.tend]]));
   const hb=Array.from({length:nb},(_,j)=>"Band "+(j+1));
   const bands=[["QCA",...hb.map(x=>"Under "+x),"Under total",...hb.map(x=>"Over "+x),"Over total","No deviation","Night / no generation"]].concat(r.map(o=>[o.name,...o.u,o.ut,...o.o,o.ot,o.none,o.night]));
-  const daily=[["Date",...r.map(o=>o.name+" net DSM (₹)")]].concat(L.dates.map((d,i)=>[d,...r.map(o=>+o.days[i].net.toFixed(2))]));
-  const notes=[["QCA performance comparison"],["Plant",L.spv],["Period",L.dates[0]+" to "+L.dates[L.dates.length-1]],["Common blocks",L.kept],["Band rule",(L.rule!=="plant"?ruleName(L.rule==="rpc"?"cerc2024":L.rule)+": ":"Plant's own bands: ")+limitsText(L.cfg)],[""],[plain(conclusion(L))],[""]]
+  const daily=[["Date",...r.map(o=>o.name+" net DSM (₹)")]].concat(L.dates.map(d=>[d,...r.map(o=>{const x=o.days.find(y=>y.date===d);return x?+x.net.toFixed(2):""})]));
+  const notes=[["QCA performance comparison"],["Plant / QCAs",L.spv],["Period",L.dates[0]+" to "+L.dates[L.dates.length-1]],["Blocks",L.kept],["Band rule",L.ruleTxt+": "+limitsText(L.cfg)],[""],[plain(conclusion(L))],[""]]
     .concat(...r.map(o=>[[o.name],...whyList(L,o).map(x=>["  "+plain(x)])]));
-  const fn=`qca_comparison_${(L.spv||"plant").replace(/[^\w-]+/g,"_")}_${L.dates[0]}_${L.dates[L.dates.length-1]}`;
+  const fn=`qca_comparison_${(L.spv||"plant").replace(/[^\w-]+/g,"_").slice(0,60)}_${L.dates[0]}_${L.dates[L.dates.length-1]}`;
   if(typeof XLSX==="undefined"){dl(fn+".csv",sum.map(r=>r.map(x=>/[",]/.test(String(x))?`"${String(x).replace(/"/g,'""')}"`:x).join(",")).join("\n"));return}
   const wb=XLSX.utils.book_new(),add=(a,n)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n);
   add(sum,"Summary");add(bands,"Blocks by band");add(daily,"Daily net DSM");add(notes,"Conclusion");
   XLSX.writeFile(wb,fn+".xlsx");
-};
-g("qc_pdf").onclick=()=>{
-  if(!last)return;
+}
+function dlPDF(P){
+  const L=LAST[P];if(!L)return;
   const css=[...document.querySelectorAll("style")].map(s=>s.textContent).join("\n");
-  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>QCA performance comparison – ${esc(last.spv)}</title><style>${css}
-  body{background:#fff;color:#17212b;margin:24px;font-family:system-ui,sans-serif}#p9 .qc-f{display:none}.card{break-inside:avoid}@media print{body{margin:0}}</style></head>
-  <body><div id="p9"><h1>QCA performance comparison</h1>${g("qc_res").innerHTML.replace(/<ul class="qc-why"[\s\S]*?<\/ul>/,last.res.map(o=>`<h3>${esc(o.name)}</h3><ul class="qc-why">${whyList(last,o).map(x=>`<li>${x}</li>`).join("")}</ul>`).join(""))}</div><script>setTimeout(()=>print(),400)<\/script></body></html>`;
+  const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>QCA performance comparison – ${esc(L.spv)}</title><style>${css}
+  body{background:#fff;color:#17212b;margin:24px;font-family:system-ui,sans-serif}#p9 .qc-f,#p9 .qc-sort,#p9 .qc-days,#p9 .qc-rca{display:none}.card{break-inside:avoid}@media print{body{margin:0}}</style></head>
+  <body><div id="p9"><h1>QCA performance comparison</h1>${g(P+"_res").innerHTML.replace(/<div class="qc-whybox">[\s\S]*$/,"")}${L.res.map(o=>`<h3>${esc(o.name)}</h3><ul class="qc-why">${whyList(L,o).map(x=>`<li>${x}</li>`).join("")}</ul>`).join("")}</div><script>setTimeout(()=>print(),400)<\/script></body></html>`;
   const w=window.open("","_blank");
   if(w){w.document.open();w.document.write(html);w.document.close()}
-  else dl(`qca_comparison_${last.spv}.html`,html);
-};
+  else dl(`qca_comparison.html`,html);
+}
+g("qc_xl").onclick=()=>dlXL("qc");g("qc_pdf").onclick=()=>dlPDF("qc");
+if(g("qp_xl")){g("qp_xl").onclick=()=>dlXL("qp");g("qp_pdf").onclick=()=>dlPDF("qp")}
+window.QCAVIEW={stats:qcaStats,render:L=>render(L,"qp"),COL};
 
 drawList();
 })();
@@ -4641,15 +4685,54 @@ drawList();
   if(!g("p9").classList.contains("hide"))start();
   const mode=m=>[1,2].forEach(i=>{g("qc_m"+i).classList.toggle("on",i===m);g("qc_mode"+i).classList.toggle("hide",i!==m)});
   g("qc_m1").onclick=()=>mode(1);g("qc_m2").onclick=()=>mode(2);
+  // published QCAs: each QCA's own pooled schedule and actual generation, settled with the chosen DSM method, shown in the QCA comparison layout
+  const typeOf=key=>{const x=String(key).toLowerCase().replace(/.*\//,"");return /hybrid|hyb/.test(x)?"hybrid":/wind|_w$|wpp|wtg/.test(x)?"wind":"solar"};
+  const med=(days,k)=>{const a=days.flatMap(d=>d.rows.map(x=>x[k]).filter(v=>v>0)).sort((x,y)=>x-y);return a.length?a[a.length>>1]:0};
+  function openRca(o){
+    g("t11").click();
+    setTimeout(()=>{g("pa_reg").value="";g("pa_q").value="";g("pa_q").dispatchEvent(new Event("input"));
+      g("pa_plant").value=o.key;g("pa_plant").dispatchEvent(new Event("change"));
+      g("pa_from").value=o.from;g("pa_to").value=o.to;g("pa_go").click()},300);
+  }
   g("qp_go").onclick=async()=>{
-    const keys=chosen().map(p=>p.key);
-    if(keys.length<2)return msg("Tick at least 2 QCAs to compare.",true);
+    const ps=chosen();
+    if(ps.length<2)return msg("Tick at least 2 QCAs to compare.",true);
     const from=g("qp_from").value,to=g("qp_to").value;if(from&&to&&to<from)return msg("The To date is before the From date.",true);
+    const rule=g("qp_rule").value,common=g("qp_common").checked;
     g("qp_go").disabled=true;
-    try{const r=await PCRUN({keys,rule:g("qp_rule").value,from,to,common:g("qp_common").checked,P:"qp",word:"QCA",note:t=>msg(t)});
-      msg(`Compared ${r.res.length} QCAs${r.keep?` on the ${r.keep.size} day(s) they all have`:""}.`);
-      g("qp_res").scrollIntoView({behavior:"smooth",block:"start"})}
-    catch(x){msg("Could not compare: "+x.message,true);g("qp_res").innerHTML=""}
+    try{
+      const loaded=[];
+      for(const [i,p] of ps.entries()){
+        msg(`Loading ${i+1} of ${ps.length}: ${p.plant}`);
+        const res=await REHIST.load(p.key),b=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");
+        const days=b.days.filter(d=>(!from||d.date>=from)&&(!to||d.date<=to));
+        if(!days.length)throw new Error(`${p.plant} has no data between these dates (it has ${p.first} to ${p.last})`);
+        loaded.push({p,days});
+      }
+      let keep=null;
+      if(common){const sets=loaded.map(x=>new Set(x.days.map(d=>d.date)));keep=new Set([...sets[0]].filter(d=>sets.every(s=>s.has(d))));
+        if(!keep.size)throw new Error("these QCAs have no dates in common. Untick “Only dates every chosen QCA has”, or choose other dates.")}
+      msg("Calculating…");await new Promise(r=>setTimeout(r,20));
+      const cfgCache=new Map(),cfgOf=(type,date)=>{const k=type+"|"+date;if(!cfgCache.has(k))cfgCache.set(k,rpcRuleConfig(rule,type,date));return cfgCache.get(k)};
+      const all=new Set();let nb=0,first=null,limitsChange=false,blocks=0;
+      for(const x of loaded){x.days=keep?x.days.filter(d=>keep.has(d.date)):x.days;x.type=typeOf(x.p.key);
+        for(const d of x.days){const c=cfgOf(x.type,d.date);if(!c)throw new Error(`${ruleName(rule)} has no settings for ${d.date}; choose other dates or another method`);
+          if(!first){first=c;nb=c.limits.length+1}if(c.limits.length+1!==nb)throw new Error("the band rule changes inside the period. Compare each period separately with the From and To dates.");
+          if(c.limits.join()!==first.limits.join())limitsChange=true;all.add(d.date);blocks+=d.rows.length}}
+      const fallback=+((window.REHIST&&document.getElementById("pc_rate")||{}).value)||2.5;
+      const res=loaded.map((x,i)=>{
+        const ppa=med(x.days,"p")||fallback,avc=med(x.days,"v");
+        if(!(avc>0))throw new Error(`${x.p.plant}: its data has no available capacity (AvC), so it cannot be compared`);
+        const o=QCAVIEW.stats(x.p.plant,QCAVIEW.COL[i%QCAVIEW.COL.length],x.days,d=>cfgOf(x.type,d),ppa,avc,nb);
+        o.key=x.p.key;o.from=x.days[0].date;o.to=x.days[x.days.length-1].date;return o;
+      });
+      if(res.some(o=>!(o.act>0)))throw new Error("a QCA has no actual generation in these dates, so DSM cost per unit cannot be worked out");
+      res.sort((a,b)=>a.pu-b.pu);
+      const dates=[...all].sort(),regs=[...new Set(ps.map(p=>p.region))].join(", ");
+      QCAVIEW.render({res,dates,cfg:first,limitsChange,kept:blocks,spv:`${regs} · ${res.length} published QCAs`,ruleTxt:ruleName(rule),same:false,openRca});
+      msg(`Compared ${res.length} QCAs${keep?` on the ${keep.size} day(s) they all have`:""}.`);
+      g("qp_out").scrollIntoView({behavior:"smooth",block:"start"});
+    }catch(x){msg("Could not compare: "+x.message,true);g("qp_out").classList.add("hide")}
     g("qp_go").disabled=false;
   };
 })();
