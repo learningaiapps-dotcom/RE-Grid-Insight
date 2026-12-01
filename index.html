@@ -443,13 +443,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
    <div class="kpis" id="an_kpi" style="margin-top:10px"></div>
    <div class="tools" style="flex-wrap:wrap;align-items:flex-end;gap:8px"><label class="f" style="flex:0 1 220px;margin:0">Plant report for<select id="an_rday"></select></label><button id="an_rep">Plant report: what went wrong and why (PDF)</button><button class="alt" id="an_xl">Download analysis report (Excel)</button><span class="note" id="an_msg"></span></div>
   </div>
-  <div class="card"><b>Areas of improvement</b><div id="an_find"></div></div>
-  <div class="card"><b>Root cause analysis (RCA)</b><div id="an_rca" style="margin-top:8px"></div><div class="hide"><div class="chartbox"><canvas id="an_cp"></canvas></div></div></div>
   <div class="card"><b>At what time of day the limits were crossed</b>
    <div class="hide"><div class="note" id="an_leg"></div><div id="an_hm_box"><canvas id="an_hm"></canvas></div><div class="note" id="an_hmi"></div><div class="chartbox"><canvas id="an_ch2"></canvas></div></div>
    <div class="chartbox" style="height:260px;margin-top:10px"><canvas id="an_ch1"></canvas></div>
   </div>
-  <div class="card"><b>Worst episodes</b><div id="an_ep" style="margin-top:8px"></div><p style="margin:16px 0 4px"><b>Worst days</b></p><div id="an_day"></div><div class="hide"><div class="chartbox"><canvas id="an_cd"></canvas></div></div></div>
   <div class="card" id="ddbox"><b>One day in detail</b>
     <p class="note" style="margin:4px 0 8px">Pick a day to see its 96 blocks: schedule against actual, the DSM of each block split by band, the block map and the block-by-block working.</p>
     <div class="row"><label class="f" style="flex:0 1 280px"><span class="tip" data-g="dday">Day to inspect (96 blocks)</span><select id="dday"></select></label></div>
@@ -458,6 +455,9 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <p class="note" style="margin:14px 0 4px"><b>DSM per block, split by band.</b> Orange stack = under-injection (UI) payable, green stack = over-injection (OI) receivable. Light shades are the lower bands (small deviations), dark shades the upper bands (large deviations).</p><div class="chartbox" style="height:320px"><canvas id="dc2"></canvas></div>
     <div id="dtab"></div>
   </div>
+  <div class="card"><b>Areas of improvement</b><div id="an_find"></div></div>
+  <div class="card"><b>Root cause analysis (RCA)</b><div id="an_rca" style="margin-top:8px"></div><div class="hide"><div class="chartbox"><canvas id="an_cp"></canvas></div></div></div>
+  <div class="card"><b>Worst episodes</b><div id="an_ep" style="margin-top:8px"></div><p style="margin:16px 0 4px"><b>Worst days</b></p><div id="an_day"></div><div class="hide"><div class="chartbox"><canvas id="an_cd"></canvas></div></div></div>
  </div>
 </div>
 <div id="d_p4" class="hide">
