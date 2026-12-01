@@ -613,6 +613,9 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-concl{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.55;margin:0 0 10px}
 #p9 .qc-why li{margin:6px 0;line-height:1.5}
 #p9 .qc-pill{padding:7px 14px}
+#p9 .qp-my{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:var(--bg)}
+#p9 .qp-my table{width:auto}#p9 .qp-my td,#p9 .qp-my th{padding:4px 8px;text-align:left}
+#p9 .qp-my input{width:80px;padding:5px 7px}
 .ddpick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;max-height:150px;overflow:auto}
 .ddpick label{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer;background:#fff}
 .ddpick label:has(input:checked){background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -638,6 +641,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 170px">From date<input id="qp_from" type="date"></label>
     <label class="f" style="flex:0 1 170px">To date<input id="qp_to" type="date"></label>
   </div>
+  <div id="qp_myA" class="hide qp-my"></div><div id="qp_myB" class="hide qp-my"></div>
   <p class="note" style="margin:4px 0 0" id="qp_rng">Tick the QCAs to see the dates with published data.</p>
   <style>#qp_list h4{margin:12px 0 4px;font-size:14px}#qp_list .qp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 16px}#qp_list label{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}#qp_list input{flex:none;width:17px;height:17px;margin:2px 0 0}</style>
   <div id="qp_list" style="margin-top:4px"></div>
@@ -4816,12 +4820,30 @@ drawList();
   async function start(){
     if(started)return;started=true;
     if(window.REHIST)await REHIST.ready();
-    const rs=window.PCRULES?PCRULES():[],opts=rs.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")+`<option value="__mine">My bands (as set in DSM calculation → bands table)</option>`;
+    const rs=window.PCRULES?PCRULES():[],opts=rs.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")+`<option value="__mine">My bands (3 bands, set below)</option>`;
     g("qp_rule").innerHTML=opts;g("qp_rule2").innerHTML=`<option value="">None</option>`+opts;
     draw();
   }
   g("t9").addEventListener("click",start);
   if(!g("p9").classList.contains("hide"))start();
+  // "My bands": 3 bands the user sets here (limits and rates as % of PPA)
+  const MYDEF={A:{limits:[5,10],dsm:[0,10,100],pay:[100,100,100],over:[100,90,0],loss:[0,10,100]},B:{limits:[10,15],dsm:[0,10,100],pay:[100,100,100],over:[100,90,0],loss:[0,10,100]}};
+  function myEditor(k){
+    const c=MYDEF[k],box=g("qp_my"+k),inp=(id,v)=>`<input type="number" step="0.5" min="0" id="qpm${k}_${id}" value="${v}" aria-label="${id}">`;
+    const rows=[["dsm","Under-injection DSM penalty (% of PPA)"],["pay","Under-injection payable (% of PPA)"],["over","Over-injection receivable (% of PPA)"],["loss","Over-injection revenue loss (% of PPA)"]];
+    box.innerHTML=`<b>My bands ${k} (% of AvC)</b>
+      <div class="scroll" style="max-height:none;margin-top:6px"><table><thead><tr><th></th><th>Band 1</th><th>Band 2</th><th>Band 3</th></tr></thead><tbody>
+      <tr><td>Deviation range</td><td>0% to ${inp("l0",c.limits[0])}%</td><td>to ${inp("l1",c.limits[1])}%</td><td>above Band 2</td></tr>
+      ${rows.map(([r,t])=>`<tr><td>${t}</td>${[0,1,2].map(j=>`<td>${inp(r+j,c[r][j])}</td>`).join("")}</tr>`).join("")}
+      </tbody></table></div>`;
+  }
+  window.qpMyCfg=k=>{const v=id=>+g(`qpm${k}_${id}`).value,l=[v("l0"),v("l1")];
+    if(!(l[0]>0&&l[1]>l[0]))throw new Error(`My bands ${k}: the Band 2 limit must be larger than the Band 1 limit, and both above 0`);
+    const c={limits:l};for(const r of ["dsm","pay","over","loss"])c[r]=[0,1,2].map(j=>{const x=v(r+j);if(!(x>=0&&x<=1000))throw new Error(`My bands ${k}: rates must be between 0 and 1000%`);return x});
+    return c};
+  ["A","B"].forEach(k=>myEditor(k));
+  const myShow=()=>{g("qp_myA").classList.toggle("hide",g("qp_rule").value!=="__mine");g("qp_myB").classList.toggle("hide",g("qp_rule2").value!=="__mine")};
+  g("qp_rule").addEventListener("change",myShow);g("qp_rule2").addEventListener("change",myShow);
   const mode=m=>[1,2].forEach(i=>{g("qc_m"+i).classList.toggle("on",i===m);g("qc_mode"+i).classList.toggle("hide",i!==m)});
   g("qc_m1").onclick=()=>mode(1);g("qc_m2").onclick=()=>mode(2);
   // published QCAs: each QCA's own pooled schedule and actual generation, settled with the chosen DSM method, shown in the QCA comparison layout
@@ -4852,13 +4874,12 @@ drawList();
       if(common){const sets=loaded.map(x=>new Set(x.days.map(d=>d.date)));keep=new Set([...sets[0]].filter(d=>sets.every(s=>s.has(d))));
         if(!keep.size)throw new Error("these QCAs have no dates in common. Untick “Only dates every chosen QCA has”, or choose other dates.")}
       msg("Calculating…");await new Promise(r=>setTimeout(r,20));
-      const mine=()=>{const c=(typeof dBandRead==="function"&&document.getElementById("bl_0")?dBandRead():null)||(typeof dCfg!=="undefined"?dCfg:null);if(!c)throw new Error("set your bands in DSM calculation → bands table first");return c};
-      const nameOf=rl=>rl==="__mine"?"My bands":ruleName(rl);
-      const mkCfg=rl=>{const cache=new Map(),mc=rl==="__mine"?mine():null;return (type,date)=>{if(mc)return mc;const k=type+"|"+date;if(!cache.has(k))cache.set(k,rpcRuleConfig(rl,type,date));return cache.get(k)}};
-      const cfgOf=mkCfg(rule);
+      const nameOf=(rl,k)=>rl==="__mine"?"My bands "+k:ruleName(rl);
+      const mkCfg=(rl,k)=>{const cache=new Map(),mc=rl==="__mine"?qpMyCfg(k):null;return (type,date)=>{if(mc)return mc;const k=type+"|"+date;if(!cache.has(k))cache.set(k,rpcRuleConfig(rl,type,date));return cache.get(k)}};
+      const cfgOf=mkCfg(rule,"A");
       const all=new Set();let nb=0,first=null,limitsChange=false,blocks=0;
       for(const x of loaded){x.days=keep?x.days.filter(d=>keep.has(d.date)):x.days;x.type=typeOf(x.p.key);
-        for(const d of x.days){const c=cfgOf(x.type,d.date);if(!c)throw new Error(`${nameOf(rule)} has no settings for ${d.date}; choose other dates or another method`);
+        for(const d of x.days){const c=cfgOf(x.type,d.date);if(!c)throw new Error(`${nameOf(rule,"A")} has no settings for ${d.date}; choose other dates or another method`);
           if(!first){first=c;nb=c.limits.length+1}if(c.limits.length+1!==nb)throw new Error("the band rule changes inside the period. Compare each period separately with the From and To dates.");
           if(c.limits.join()!==first.limits.join())limitsChange=true;all.add(d.date);blocks+=d.rows.length}}
       const fallback=+((window.REHIST&&document.getElementById("pc_rate")||{}).value)||2.5;
@@ -4871,13 +4892,13 @@ drawList();
       const res=run(cfgOf,nb);
       // optional second band setting (B) on the same QCAs and days
       let alt=null;const rule2=g("qp_rule2").value;
-      if(rule2&&rule2!==rule){const cf2=mkCfg(rule2);let c2=null;
-        for(const x of loaded)for(const d of x.days){const c=cf2(x.type,d.date);if(!c)throw new Error(`${nameOf(rule2)} (B) has no settings for ${d.date}`);if(!c2)c2=c;if(c.limits.length!==c2.limits.length)throw new Error("the B bands change their number inside the period")}
-        alt={res:run(cf2,c2.limits.length+1),cfg:c2,ruleTxt:nameOf(rule2)}}
+      if(rule2&&(rule2!==rule||rule==="__mine")){const cf2=mkCfg(rule2,"B");let c2=null;
+        for(const x of loaded)for(const d of x.days){const c=cf2(x.type,d.date);if(!c)throw new Error(`${nameOf(rule2,"B")} has no settings for ${d.date}`);if(!c2)c2=c;if(c.limits.length!==c2.limits.length)throw new Error("the B bands change their number inside the period")}
+        alt={res:run(cf2,c2.limits.length+1),cfg:c2,ruleTxt:nameOf(rule2,"B")}}
       if(res.some(o=>!(o.act>0)))throw new Error("a QCA has no actual generation in these dates, so DSM cost per unit cannot be worked out");
       res.sort((a,b)=>a.pu-b.pu);
       const dates=[...all].sort(),regs=[...new Set(ps.map(p=>p.region))].join(", ");
-      QCAVIEW.render({res,dates,cfg:first,limitsChange,kept:blocks,spv:`${regs} · ${res.length} published QCAs`,ruleTxt:nameOf(rule),same:false,openRca,alt});
+      QCAVIEW.render({res,dates,cfg:first,limitsChange,kept:blocks,spv:`${regs} · ${res.length} published QCAs`,ruleTxt:nameOf(rule,"A"),same:false,openRca,alt});
       msg(`Compared ${res.length} QCAs${keep?` on the ${keep.size} day(s) they all have`:""}.`);
       g("qp_out").scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){msg("Could not compare: "+x.message,true);g("qp_out").classList.add("hide")}
