@@ -4215,7 +4215,7 @@ function render(L,P){
       <div class="qc-big"><span class="qc-dot" style="background:${best.color}" aria-hidden="true"></span>${esc(best.name)} · ${best.net>=0?best.pu.toFixed(1)+" paise per unit":"net gain "+Math.abs(best.pu).toFixed(1)+" paise per unit"}</div>
       ${r.length>1?`<p style="margin:2px 0 6px;font-size:15px">${L.same?`${money(save)} less DSM than ${esc(worst.name)} for the same plant and the same generation`:`${(worst.pu-best.pu).toFixed(1)} paise per unit less than ${esc(worst.name)}`}, ${mainReason(L)}.</p>`:""}
       <p class="note" style="margin:0;font-size:13px">${esc(L.spv)} · ${L.dates[0]} to ${L.dates[L.dates.length-1]} (${L.dates.length} day(s), ${n0(L.kept)} ${L.same?"common blocks":"blocks"}) · ${esc(L.ruleTxt)}: ${limitsText(c)}${L.limitsChange?" (the limits change inside the period)":""}.</p></div>
-    ${r.length>1?`<div class="qc-save"><span class="note">Saving vs costliest QCA (${esc(worst.name)})</span><b>${money(save)}</b><span class="note">${fmtD(L.dates[0])} to ${fmtD(L.dates[L.dates.length-1])} · ${L.dates.length} day(s)${L.same?"":` · at ${esc(best.name)}'s generation`}</span></div>`:""}
+    ${r.length>1?`<div class="qc-save"><span class="note">Saving from QCA (${esc(worst.name)})</span><b>${money(save)}</b><span class="note">${fmtD(L.dates[0])} to ${fmtD(L.dates[L.dates.length-1])} · ${L.dates.length} day(s) · at ${esc(L.same?L.spv:(best.ps||best.name+"'s plants"))}</span></div>`:""}
   </div></div>
 
   <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Side-by-side</h2>
@@ -4661,7 +4661,15 @@ drawList();
     NRPC:["EESPL QCA BHADLA-1","EESPL QCA BHADLA-2","EESPL QCA Bhadla-III","EESPL QCA BIKANER-1","EESPL QCA BIKANER-2","EESPL_QCA_Fatehgarh 4","MAL_QCA_Fatehgarh1","MAL_QCA_Fatehgarh2","MAL_QCA_Fatehgarh3","Manikaran QCA  Bhadla-II","AREH5 QCA FATEHGARH 2"],
     WRPC:["AREH5L_KHAVDAPS1_QCA","AREH5L_KHAVDAPS3_QCA","MANIKARAN_BHACHAU_QCA","MANIKARAN_BHUJ1_QCA","MANIKARAN_BHUJ2_QCA","MANIKARAN_JAM_KHAMBHALIYA_QCA","MANIKARAN_KALLAM_QCA","MANIKARAN_KHAVDAPS2_QCA","RECONNECT_NEEMUCH_QCA","MANIKARAN_RADHANESDA_QCA","MANIKARAN_PACHORA_QCA"],
     SRPC:["hc_mal_anp_qca8","hc_mal_karur_qca1","hc_mal_koppal_qca3","hc_mal_tuticorin_qca_s","hc_mal_tuticorin_qca6","hc_res_pvg_qca5","mal_karur_qca1","mal_anp_qca8","mal_koppal_qca3","mal_tuticorin_qca_s","mal_tuticorin_qca6","res_pvg_qca5"]};
+  // pooling station of each QCA (from its name), shown in the results
+  const PS={"EESPL QCA BHADLA-1":"Bhadla-I","EESPL QCA BHADLA-2":"Bhadla-II","EESPL QCA Bhadla-III":"Bhadla-III","EESPL QCA BIKANER-1":"Bikaner-I","EESPL QCA BIKANER-2":"Bikaner-II",
+    "EESPL_QCA_Fatehgarh 4":"FTG-4","MAL_QCA_Fatehgarh1":"FTG-1","MAL_QCA_Fatehgarh2":"FTG-2","MAL_QCA_Fatehgarh3":"FTG-3","Manikaran QCA  Bhadla-II":"Bhadla-II","AREH5 QCA FATEHGARH 2":"FTG-2",
+    "AREH5L_KHAVDAPS1_QCA":"Khavda PS-1","AREH5L_KHAVDAPS3_QCA":"Khavda PS-3","MANIKARAN_KHAVDAPS2_QCA":"Khavda PS-2","MANIKARAN_BHACHAU_QCA":"Bhachau","MANIKARAN_BHUJ1_QCA":"Bhuj-1","MANIKARAN_BHUJ2_QCA":"Bhuj-2",
+    "MANIKARAN_JAM_KHAMBHALIYA_QCA":"Jam Khambhaliya","MANIKARAN_KALLAM_QCA":"Kallam","RECONNECT_NEEMUCH_QCA":"Neemuch","MANIKARAN_RADHANESDA_QCA":"Radhanesda","MANIKARAN_PACHORA_QCA":"Pachora",
+    "hc_mal_anp_qca8":"Anantapur","hc_mal_karur_qca1":"Karur","hc_mal_koppal_qca3":"Koppal","hc_mal_tuticorin_qca_s":"Tuticorin","hc_mal_tuticorin_qca6":"Tuticorin","hc_res_pvg_qca5":"Pavagada",
+    "mal_karur_qca1":"Karur","mal_anp_qca8":"Anantapur","mal_koppal_qca3":"Koppal","mal_tuticorin_qca_s":"Tuticorin","mal_tuticorin_qca6":"Tuticorin","res_pvg_qca5":"Pavagada"};
   const n=x=>String(x).toLowerCase().replace(/\s+/g," ").trim();
+  const psOf=name=>{const k=Object.keys(PS).find(k=>n(k)===n(name));return k?PS[k]+" pooling station":""};
   let picked=new Set(),started=false;
   const qcas=()=>{const all=window.REHIST?REHIST.plants():[];const out=[];
     for(const R of Object.keys(QCAS))for(const name of QCAS[R]){const p=all.find(x=>x.region===R&&n(x.plant)===n(name));if(p)out.push(p)}return out};
@@ -4725,7 +4733,7 @@ drawList();
         const ppa=med(x.days,"p")||fallback,avc=med(x.days,"v");
         if(!(avc>0))throw new Error(`${x.p.plant}: its data has no available capacity (AvC), so it cannot be compared`);
         const o=QCAVIEW.stats(x.p.plant,QCAVIEW.COL[i%QCAVIEW.COL.length],x.days,d=>cfgOf(x.type,d),ppa,avc,nb);
-        o.key=x.p.key;o.from=x.days[0].date;o.to=x.days[x.days.length-1].date;return o;
+        o.key=x.p.key;o.ps=psOf(x.p.plant);o.from=x.days[0].date;o.to=x.days[x.days.length-1].date;return o;
       });
       if(res.some(o=>!(o.act>0)))throw new Error("a QCA has no actual generation in these dates, so DSM cost per unit cannot be worked out");
       res.sort((a,b)=>a.pu-b.pu);
