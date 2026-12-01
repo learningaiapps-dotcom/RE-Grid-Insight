@@ -412,6 +412,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div class="card hide" id="dout">
   <div class="note" id="dwho" style="margin-bottom:8px"></div>
   <div class="kpis" id="dkpi"></div>
+  <details id="dpenbox" class="card" style="margin-top:12px" open><summary><b>Day-wise penalty bifurcation</b> <span class="note">(DSM penalty and revenue loss by band, ₹ crore and %)</span></summary><div id="dpen"></div></details>
   <p class="note" id="dnote"></p>
   <div id="dpub" class="hide" style="margin:12px 0;border:1px solid var(--line);border-radius:8px;padding:12px"></div>
   <div class="tools" style="margin:8px 0"><button id="dsave" style="display:none">Save run(s) to history</button><button class="alt" id="dxl">Download Excel report</button></div>
@@ -608,6 +609,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-concl{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.55;margin:0 0 10px}
 #p9 .qc-why li{margin:6px 0;line-height:1.5}
 #p9 .qc-pill{padding:7px 14px}
+#dpen th,#dpen td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dpen table{border-collapse:collapse;width:100%}
+#dpen thead th{background:var(--bg);font-size:12px}
+#dpen .pen-gap{width:14px;padding:0;background:transparent;border:0}
 #p9 .qc-pill[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 <h1>QCA performance comparison</h1>
@@ -1539,7 +1544,37 @@ function dPeriods(items,mode){
 }
 const kp=(l,v)=>`<div class="kpi"><span>${l}</span><b>${v}</b></div>`;
 const nz=v=>v==null?"–":"₹ "+f2(v);
-const dKpi=s=>kp("Total schedule (MWh)",f2(s.sched))+kp("Total actual (MWh)",f2(s.act))+kp("Net deviation (MWh)",f2(s.net))+kp(T("dsmcol","DSM penalty (under-injection, ₹)"),nz(s.dsm))+kp(T("dsmpay","Payable (under-injection, ₹)"),nz(s.payb))+kp(T("totc","Total charge (payable + DSM penalty)"),"₹ "+f2(gp(s)))+kp(T("recvt","Receivable (over-injection, ₹)"),"₹ "+f2(gr(s)))+kp(T("lossc","Over-injection revenue loss (₹)"),nz(s.loss))+kp(T("settle","Net settlement (receivable − total charge)"),"₹ "+f2(gr(s)-gp(s)))+kp("Under / over-injection blocks",s.under+" / "+(s.over||0))+kp("Largest deviation (MW)",f2(s.maxd));
+const dKpi=s=>`<div class="kpi" style="grid-column:1/-1;background:#fff7e6;border-color:#f0c36d"><span>Penalty = DSM penalty (under-injection) + revenue loss (over-injection)</span><b>₹ ${f2((s.dsm||0)+(s.loss||0))} <span style="font-size:15px;font-weight:600">(₹ ${(((s.dsm||0)+(s.loss||0))/1e7).toFixed(3)} crore)</span></b><span>Under-injection ₹ ${f2(s.dsm||0)} · Over-injection ₹ ${f2(s.loss||0)}. This is the money lost because of deviation; the payable and receivable below are the energy settlement.</span></div>`+kp("Total schedule (MWh)",f2(s.sched))+kp("Total actual (MWh)",f2(s.act))+kp("Net deviation (MWh)",f2(s.net))+kp(T("dsmcol","DSM penalty (under-injection, ₹)"),nz(s.dsm))+kp(T("dsmpay","Payable (under-injection, ₹)"),nz(s.payb))+kp(T("totc","Total charge (payable + DSM penalty)"),"₹ "+f2(gp(s)))+kp(T("recvt","Receivable (over-injection, ₹)"),"₹ "+f2(gr(s)))+kp(T("lossc","Over-injection revenue loss (₹)"),nz(s.loss))+kp(T("settle","Net settlement (receivable − total charge)"),"₹ "+f2(gr(s)-gp(s)))+kp("Under / over-injection blocks",s.under+" / "+(s.over||0))+kp("Largest deviation (MW)",f2(s.maxd));
+/* day-wise penalty bifurcation: under-injection DSM penalty and over-injection revenue loss, per band with a non-zero rate */
+let PEN=null;
+function dPenalty(){
+  if(!dCur)return;const cfg=dCur.meta.cfg,bn=bandNames(cfg),dr=dsmRates(cfg),lr=lossRates(cfg);
+  const uj=bn.map((_,j)=>j).filter(j=>dr[j]>0||dCur.days.some(d=>d.blocks.some(b=>b.dev<0&&b.db&&b.db[j]>0)));
+  const oj=bn.map((_,j)=>j).filter(j=>lr[j]>0||dCur.days.some(d=>d.blocks.some(b=>b.dev>0&&b.lb&&b.lb[j]>0)));
+  const rows=dCur.days.map(d=>{const u=bn.map(()=>0),o=bn.map(()=>0);
+    d.blocks.forEach(b=>bn.forEach((_,j)=>{if(b.dev<0&&b.db)u[j]+=b.db[j];else if(b.dev>0&&b.lb)o[j]+=b.lb[j]}));
+    const ut=u.reduce((a,x)=>a+x,0),ot=o.reduce((a,x)=>a+x,0);return {date:d.date,u,o,ut,ot,t:ut+ot}});
+  const tot={date:"Total",u:bn.map((_,j)=>rows.reduce((a,r)=>a+r.u[j],0)),o:bn.map((_,j)=>rows.reduce((a,r)=>a+r.o[j],0))};
+  tot.ut=tot.u.reduce((a,x)=>a+x,0);tot.ot=tot.o.reduce((a,x)=>a+x,0);tot.t=tot.ut+tot.ot;
+  PEN={bn,uj,oj,rows,tot,spv:dCur.meta.spv,from:dCur.meta.from,to:dCur.meta.to};
+  const cr=x=>(x/1e7).toFixed(3),pc=(x,t)=>t>0?(x/t*100).toFixed(2)+"%":"0.00%";
+  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td style="text-align:left">${r.date}</td>${uj.map(j=>`<td>${cr(r.u[j])}</td>`).join("")}<td><b>${cr(r.ut)}</b></td>${oj.map(j=>`<td>${cr(r.o[j])}</td>`).join("")}<td><b>${cr(r.ot)}</b></td><td><b>${cr(r.t)}</b></td>
+    <td class="pen-gap"></td>${uj.map(j=>`<td>${pc(r.u[j],r.t)}</td>`).join("")}${oj.map(j=>`<td>${pc(r.o[j],r.t)}</td>`).join("")}<td>${isT?"100.00%":pc(r.t,tot.t)}</td></tr>`;
+  $("dpen").innerHTML=`<div class="tools" style="margin:8px 0"><button type="button" class="alt" id="dpen_xl">Download Excel</button></div>
+  <div class="scroll" style="max-height:none"><table><thead>
+    <tr><th rowspan="2" style="text-align:left">Date</th><th colspan="${uj.length+oj.length+3}" style="text-align:center">In ₹ crore</th><th class="pen-gap" rowspan="2"></th><th colspan="${uj.length+oj.length+1}" style="text-align:center">In % (share of the day's penalty)</th></tr>
+    <tr>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}<th>UI total</th>${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>OI total</th><th>Total UI + OI</th>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>Day-wise share</th></tr></thead>
+    <tbody>${rows.map(r=>line(r,false)).join("")}${line(tot,true)}</tbody></table></div>
+  <p class="note" style="margin:6px 0 0">UI = under-injection, DSM penalty on the part of the deviation in each band. OI = over-injection, revenue loss on the part of the extra energy in each band. The % columns split each day's total; the last column is the day's share of the period total.</p>`;
+  $("dpen_xl").onclick=()=>{
+    const head=["Date",...uj.map(j=>"UI "+bn[j]+" (₹ crore)"),"UI total (₹ crore)",...oj.map(j=>"OI "+bn[j]+" (₹ crore)"),"OI total (₹ crore)","Total UI+OI (₹ crore)",...uj.map(j=>"UI "+bn[j]+" (%)"),...oj.map(j=>"OI "+bn[j]+" (%)"),"Day-wise share (%)"];
+    const row=(r,isT)=>[r.date,...uj.map(j=>+cr(r.u[j])),+cr(r.ut),...oj.map(j=>+cr(r.o[j])),+cr(r.ot),+cr(r.t),...uj.map(j=>r.t>0?+(r.u[j]/r.t*100).toFixed(2):0),...oj.map(j=>r.t>0?+(r.o[j]/r.t*100).toFixed(2):0),isT?100:(tot.t>0?+(r.t/tot.t*100).toFixed(2):0)];
+    const aoa=[[`${PEN.spv} · day-wise penalty bifurcation ${PEN.from} to ${PEN.to}`],[],head,...rows.map(r=>row(r,false)),row(tot,true)];
+    const fn=`penalty_bifurcation_${String(PEN.spv).replace(/[^\w-]+/g,"_").slice(0,50)}_${PEN.from}_${PEN.to}`;
+    if(typeof XLSX==="undefined"){const csv=aoa.map(r=>r.map(x=>/[",]/.test(String(x))?`"${String(x).replace(/"/g,'""')}"`:x).join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=fn+".csv";a.click();return}
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Penalty bifurcation");XLSX.writeFile(wb,fn+".xlsx");
+  };
+}
 const bandNames=cfg=>{const l=cfg.limits,k=l.length;return Array.from({length:k+1},(_,i)=>i===0?`0–${l[0]}%`:i<k?`${l[i-1]}–${l[i]}%`:`>${l[k-1]}%`)};
 function dBandRows(bl,cfg){
   return bandNames(cfg).map((n,j)=>{
@@ -1694,7 +1729,7 @@ function dCalc(){
   $("dout").classList.remove("hide");
   const m=dCur.meta,one=days.length===1;
   $("dwho").innerHTML=`<b>${esc(spv)}</b> · ${one?m.from:`${m.from} to ${m.to} (${days.length} days)`} · PPA ₹${f2(ppa)}/kWh${priced.some(d=>d.rows.some(r=>r.p>0))?" (blocks with their own price use it)":""} · AvC ${avc>0?f2(avc)+" MW":"from file"} · bands ${cfg.limits.join("% / ")}% of AvC<br><span class="note">Rates used (from your bands table): ${bandsUsed(cfg)}</span>`;
-  $("dkpi").innerHTML=dKpi(total);dPubSummary();dRuleCompare();
+  $("dkpi").innerHTML=dKpi(total);dPenalty();dPubSummary();dRuleCompare();
   const diff=total.alt!=null&&Math.abs(total.alt-total.pay)>1;
   $("dnote").innerHTML=(total.alt!=null?`Formula used: ${dName(mode)}.`+(diff?` For comparison, ${dName(mode==="brd"?"slice":"brd")} would give a payable of ₹ ${f2(total.alt)}.`:""):"Formula: continuous bands.")+" Receivable rates are the ones you set in the bands table (the BRD does not define them).";
   $("dday").innerHTML=days.map(d=>`<option>${d.date}</option>`).join("");
