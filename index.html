@@ -633,7 +633,8 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <p class="note" style="margin:4px 0 8px">QCAs from the published RPC data (NRPC, WRPC, SRPC). Each QCA is compared on its own pooled schedule and actual generation.</p>
   <div class="row">
     <label class="f" style="flex:0 1 170px">Region<select id="qp_reg"><option value="">All regions</option><option>NRPC</option><option>WRPC</option><option>SRPC</option></select></label>
-    <label class="f" style="flex:1 1 260px">DSM method for all QCAs<select id="qp_rule"></select></label>
+    <label class="f" style="flex:1 1 260px">Bands for all QCAs (A)<select id="qp_rule"></select></label>
+    <label class="f" style="flex:1 1 260px">Compare with other bands (B, optional)<select id="qp_rule2"></select></label>
     <label class="f" style="flex:0 1 170px">From date<input id="qp_from" type="date"></label>
     <label class="f" style="flex:0 1 170px">To date<input id="qp_to" type="date"></label>
   </div>
@@ -4179,9 +4180,11 @@ g("qc_sample").onclick=()=>{
 g("qc_go").onclick=()=>{try{compare()}catch(x){qmsg("The comparison failed: "+x.message,true)}};
 /* ---------- shared: statistics of one QCA from day rows {date, rows:[{s,a,v,p}]} ---------- */
 function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
-  const o={name,color,sched:0,act:0,pay:0,recv:0,loss:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[],errSum:0,errN:0};
+  const o={name,color,sched:0,act:0,pay:0,recv:0,loss:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[],errSum:0,errN:0,penDays:[]};
   for(const d of days){
-    const out=dCompute(d.rows,ppa,avc,"slice",cfgOf(d.date)),sm=out.sum;
+    const out=dCompute(d.rows,ppa,avc,"slice",cfgOf(d.date)),sm=out.sum,pu=Array(nb).fill(0),po=Array(nb).fill(0);
+    out.blocks.forEach(b=>{for(let j=0;j<nb;j++){if(b.dev<0&&b.db)pu[j]+=b.db[j]||0;else if(b.dev>0&&b.lb)po[j]+=b.lb[j]||0}});
+    o.penDays.push({date:d.date,u:pu,o:po});
     o.sched+=sm.sched;o.act+=sm.act;o.pay+=sm.pay;o.recv+=sm.recv;o.loss+=sm.loss||0;
     out.blocks.forEach(b=>{const li=b.sl.reduce((m,x,j)=>Math.abs(x)>1e-9?j:m,-1);b.pb.forEach((x,j)=>o.payBand[j]+=x);b.rb.forEach((x,j)=>o.recBand[j]+=x);
       if(!(b.s>0)&&!(b.a>0)){o.night++;return}
@@ -4189,6 +4192,8 @@ function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
       if(li<0||Math.abs(b.dev)<1e-9){o.none++;return}(b.dev<0?o.u:o.o)[li]++});
     o.days.push({date:d.date,net:sm.pay-sm.recv});
   }
+  o.penU=Array.from({length:nb},(_,j)=>o.penDays.reduce((a,d)=>a+d.u[j],0));o.penO=Array.from({length:nb},(_,j)=>o.penDays.reduce((a,d)=>a+d.o[j],0));
+  o.pen=o.penU.reduce((a,x)=>a+x,0)+o.penO.reduce((a,x)=>a+x,0);o.penPu=o.act>0?o.pen/(o.act*1000)*100:NaN;
   o.net=o.pay-o.recv;o.pu=o.act>0?o.net/(o.act*1000)*100:NaN;o.bias=o.act>0?(o.sched-o.act)/o.act*100:0;
   o.ut=o.u.reduce((a,b)=>a+b,0);o.ot=o.o.reduce((a,b)=>a+b,0);
   o.gen=o.ut+o.ot+o.none;o.in1=o.gen?(o.none+o.u[0]+o.o[0])/o.gen*100:0;o.err=o.errN?o.errSum/o.errN:NaN;
@@ -4270,6 +4275,42 @@ const SORTS={pu:["Lowest ₹/unit",(a,b)=>a.pu-b.pu],err:["Lowest error",(a,b)=>
 function sideRows(L,P){
   return [...L.res].sort(SORTS[SORT[P]][1]).map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td><td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td><td>${isFinite(o.err)?o.err.toFixed(1)+"%":"–"}</td><td>${Math.round(o.in1)}%</td></tr>`).join("");
 }
+/* penalty = DSM penalty (under-injection) + revenue loss (over-injection), by band */
+const PFOCUS={qc:0,qp:0};
+function penCols(L){const c=L.cfg,nb=c.limits.length+1,bn=Array.from({length:nb},(_,j)=>j===0?`0–${c.limits[0]}%`:j<nb-1?`${c.limits[j-1]}–${c.limits[j]}%`:`>${c.limits[nb-2]}%`);
+  const uj=bn.map((_,j)=>j).filter(j=>dsmRates(c)[j]>0||L.res.some(o=>o.penU[j]>0)),oj=bn.map((_,j)=>j).filter(j=>lossRates(c)[j]>0||L.res.some(o=>o.penO[j]>0));return {bn,uj,oj}}
+const crr=x=>(x/1e7).toFixed(3),pcc=(x,t)=>t>0?(x/t*100).toFixed(2)+"%":"0.00%";
+function penDayTable(L,o){
+  const {bn,uj,oj}=penCols(L),rows=o.penDays.map(d=>{const ut=d.u.reduce((a,x)=>a+x,0),ot=d.o.reduce((a,x)=>a+x,0);return {date:d.date,u:d.u,o:d.o,ut,ot,t:ut+ot}});
+  const tot={date:"Total",u:o.penU,o:o.penO,ut:o.penU.reduce((a,x)=>a+x,0),ot:o.penO.reduce((a,x)=>a+x,0)};tot.t=tot.ut+tot.ot;
+  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td class="qc-l">${r.date}</td>${uj.map(j=>`<td>${crr(r.u[j])}</td>`).join("")}<td><b>${crr(r.ut)}</b></td>${oj.map(j=>`<td>${crr(r.o[j])}</td>`).join("")}<td><b>${crr(r.ot)}</b></td><td><b>${crr(r.t)}</b></td><td style="border:0;width:12px"></td>${uj.map(j=>`<td>${pcc(r.u[j],r.t)}</td>`).join("")}${oj.map(j=>`<td>${pcc(r.o[j],r.t)}</td>`).join("")}<td>${isT?"100.00%":pcc(r.t,tot.t)}</td></tr>`;
+  return {rows,tot,html:`<div class="scroll" style="max-height:none"><table><thead><tr><th rowspan="2" class="qc-l">Date</th><th colspan="${uj.length+oj.length+3}" style="text-align:center">In ₹ crore</th><th rowspan="2" style="border:0;background:transparent"></th><th colspan="${uj.length+oj.length+1}" style="text-align:center">In % (share of the day's penalty)</th></tr>
+    <tr>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}<th>UI total</th>${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>OI total</th><th>Total UI + OI</th>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>Day-wise share</th></tr></thead>
+    <tbody>${rows.map(r=>line(r,false)).join("")}${line(tot,true)}</tbody></table></div>`};
+}
+function penBox(L,P){const o=L.res[PFOCUS[P]];return `<div class="tools" style="margin:6px 0 8px"><button type="button" class="alt qc-penxl">Download Excel (${esc(o.name)})</button></div>${penDayTable(L,o).html}`}
+function penCard(L,P){
+  const {bn,uj,oj}=penCols(L),r=[...L.res].sort((a,b)=>a.pen-b.pen);
+  PFOCUS[P]=Math.min(PFOCUS[P],L.res.length-1);
+  return `<div class="card"><h2 style="margin:0 0 4px;font-size:17px">Penalty comparison (DSM penalty + revenue loss)</h2>
+  <p class="note" style="margin:0 0 10px">Money lost because of deviation: DSM penalty on under-injection (UI) and revenue loss on over-injection (OI), by band, in ₹ crore. Lowest penalty first.</p>
+  <div class="scroll" style="max-height:none"><table><thead><tr><th class="qc-l">QCA</th>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}<th>UI total</th>${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>OI total</th><th>Total penalty</th><th>Penalty<br><span class="note">paise / unit</span></th>${uj.map(j=>`<th>UI ${bn[j]} %</th>`).join("")}${oj.map(j=>`<th>OI ${bn[j]} %</th>`).join("")}</tr></thead><tbody>
+  ${r.map(o=>{const ut=o.penU.reduce((a,x)=>a+x,0),ot=o.penO.reduce((a,x)=>a+x,0);return `<tr><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td>${uj.map(j=>`<td>${crr(o.penU[j])}</td>`).join("")}<td><b>${crr(ut)}</b></td>${oj.map(j=>`<td>${crr(o.penO[j])}</td>`).join("")}<td><b>${crr(ot)}</b></td><td><b>${crr(o.pen)}</b></td><td>${isFinite(o.penPu)?o.penPu.toFixed(1):"–"}</td>${uj.map(j=>`<td>${pcc(o.penU[j],o.pen)}</td>`).join("")}${oj.map(j=>`<td>${pcc(o.penO[j],o.pen)}</td>`).join("")}</tr>`}).join("")}
+  </tbody></table></div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:16px 0 6px"><h3 style="margin:0;font-size:15px">Day-wise penalty bifurcation</h3>
+   <div class="tools" style="margin:0" role="group" aria-label="Choose a QCA">${L.res.map((o,i)=>`<button type="button" class="alt qc-pill qc-pf" data-i="${i}" aria-pressed="${i===PFOCUS[P]}">${esc(o.name)}</button>`).join("")}</div></div>
+  <div class="qc-penbox">${penBox(L,P)}</div></div>`;
+}
+function altCard(L){
+  if(!L.alt)return "";const A=L.alt,m=new Map(A.res.map(o=>[o.key||o.name,o]));
+  const f=x=>isFinite(x)?x.toFixed(1):"–",d=(a,b)=>`${b-a>=0?"+":"−"}${crr(Math.abs(b-a))}`;
+  return `<div class="card"><h2 style="margin:0 0 4px;font-size:17px">Band settings compared</h2>
+  <p class="note" style="margin:0 0 10px"><b>A:</b> ${esc(L.ruleTxt)} (${limitsText(L.cfg)}) · <b>B:</b> ${esc(A.ruleTxt)} (${limitsText(A.cfg)}). Same QCAs, same days; only the bands and rates change.</p>
+  <div class="scroll" style="max-height:none"><table><thead><tr><th class="qc-l">QCA</th><th>Penalty A<br><span class="note">₹ crore</span></th><th>Penalty B<br><span class="note">₹ crore</span></th><th>B − A<br><span class="note">₹ crore</span></th><th>Net DSM A<br><span class="note">₹ crore</span></th><th>Net DSM B<br><span class="note">₹ crore</span></th><th>B − A<br><span class="note">₹ crore</span></th><th>DSM cost A<br><span class="note">paise / unit</span></th><th>DSM cost B<br><span class="note">paise / unit</span></th><th>Blocks in Band 1 A / B</th></tr></thead><tbody>
+  ${L.res.map(o=>{const b=m.get(o.key||o.name);if(!b)return "";return `<tr><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td>${crr(o.pen)}</td><td>${crr(b.pen)}</td><td><b>${d(o.pen,b.pen)}</b></td><td>${crr(o.net)}</td><td>${crr(b.net)}</td><td><b>${d(o.net,b.net)}</b></td><td>${f(o.pu)}</td><td>${f(b.pu)}</td><td>${Math.round(o.in1)}% / ${Math.round(b.in1)}%</td></tr>`}).join("")}
+  </tbody></table></div>
+  <p class="note" style="margin:8px 0 0">Ranking with B: ${[...A.res].sort((a,b)=>a.pu-b.pu).map((o,i)=>`${i+1}. ${esc(o.name)}`).join(" · ")}.</p></div>`;
+}
 function whyBox(L,P){
   const o=L.res[FOCUS[P]],top=[...o.days].sort((a,b)=>b.net-a.net).slice(0,10);
   return `<ul class="qc-why">${whyList(L,o).map(x=>`<li>${x}</li>`).join("")}</ul>
@@ -4323,6 +4364,8 @@ function render(L,P){
   </tbody></table></div>
   <p class="note" style="margin:8px 0 0">Each block is counted once, in the highest band its deviation reached. Night and no-generation blocks (no schedule and no output) are counted separately and left out of the tendency.</p></div>
 
+  ${penCard(L,P)}
+  ${altCard(L)}
   <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Why each QCA cost what it did</h2>
     <div class="tools" style="margin:0" role="group" aria-label="Choose a QCA">${r.map((o,i)=>`<button type="button" class="alt qc-pill qc-f" data-i="${i}" aria-pressed="${i===FOCUS[P]}">${esc(o.name)}</button>`).join("")}</div></div>
   <p class="qc-concl">${conclusion(L)}</p>
@@ -4331,7 +4374,15 @@ function render(L,P){
 }
 ["qc","qp"].forEach(P=>{const box=g(P+"_res");if(!box)return;box.addEventListener("click",e=>{
   const L=LAST[P];if(!L)return;
-  const f=e.target.closest(".qc-f"),st=e.target.closest(".qc-sort"),dy=e.target.closest(".qc-days"),rc=e.target.closest(".qc-rca");
+  const f=e.target.closest(".qc-f"),st=e.target.closest(".qc-sort"),dy=e.target.closest(".qc-days"),rc=e.target.closest(".qc-rca"),pf=e.target.closest(".qc-pf"),px=e.target.closest(".qc-penxl");
+  if(pf){PFOCUS[P]=+pf.dataset.i;box.querySelectorAll(".qc-pf").forEach(x=>x.setAttribute("aria-pressed",String(x===pf)));box.querySelector(".qc-penbox").innerHTML=penBox(L,P);return}
+  if(px){const o=L.res[PFOCUS[P]],{bn,uj,oj}=penCols(L),T=penDayTable(L,o);
+    const head=["Date",...uj.map(j=>"UI "+bn[j]+" (₹ crore)"),"UI total (₹ crore)",...oj.map(j=>"OI "+bn[j]+" (₹ crore)"),"OI total (₹ crore)","Total UI+OI (₹ crore)",...uj.map(j=>"UI "+bn[j]+" (%)"),...oj.map(j=>"OI "+bn[j]+" (%)"),"Day-wise share (%)"];
+    const row=(r,isT)=>[r.date,...uj.map(j=>+crr(r.u[j])),+crr(r.ut),...oj.map(j=>+crr(r.o[j])),+crr(r.ot),+crr(r.t),...uj.map(j=>r.t>0?+(r.u[j]/r.t*100).toFixed(2):0),...oj.map(j=>r.t>0?+(r.o[j]/r.t*100).toFixed(2):0),isT?100:(T.tot.t>0?+(r.t/T.tot.t*100).toFixed(2):0)];
+    const aoa=[[`${o.name} · day-wise penalty bifurcation ${L.dates[0]} to ${L.dates[L.dates.length-1]} · ${L.ruleTxt}`],[],head,...T.rows.map(r=>row(r,false)),row(T.tot,true)];
+    const fn=`penalty_${o.name.replace(/[^\w-]+/g,"_").slice(0,50)}_${L.dates[0]}_${L.dates[L.dates.length-1]}`;
+    if(typeof XLSX==="undefined")return dl(fn+".csv",aoa.map(r=>r.join(",")).join("\n"));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Penalty bifurcation");XLSX.writeFile(wb,fn+".xlsx");return}
   if(f){FOCUS[P]=+f.dataset.i;box.querySelectorAll(".qc-f").forEach(x=>x.setAttribute("aria-pressed",String(x===f)));box.querySelector(".qc-whybox").innerHTML=whyBox(L,P)}
   else if(st){SORT[P]=st.dataset.k;box.querySelectorAll(".qc-sort").forEach(x=>x.setAttribute("aria-pressed",String(x===st)));box.querySelector(".qc-side-rows").innerHTML=sideRows(L,P)}
   else if(dy){const d=box.querySelector(".qc-daylist"),open=!d.classList.toggle("hide");dy.setAttribute("aria-expanded",String(open))}
@@ -4765,7 +4816,8 @@ drawList();
   async function start(){
     if(started)return;started=true;
     if(window.REHIST)await REHIST.ready();
-    const rs=window.PCRULES?PCRULES():[];g("qp_rule").innerHTML=rs.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+    const rs=window.PCRULES?PCRULES():[],opts=rs.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")+`<option value="__mine">My bands (as set in DSM calculation → bands table)</option>`;
+    g("qp_rule").innerHTML=opts;g("qp_rule2").innerHTML=`<option value="">None</option>`+opts;
     draw();
   }
   g("t9").addEventListener("click",start);
@@ -4800,23 +4852,32 @@ drawList();
       if(common){const sets=loaded.map(x=>new Set(x.days.map(d=>d.date)));keep=new Set([...sets[0]].filter(d=>sets.every(s=>s.has(d))));
         if(!keep.size)throw new Error("these QCAs have no dates in common. Untick “Only dates every chosen QCA has”, or choose other dates.")}
       msg("Calculating…");await new Promise(r=>setTimeout(r,20));
-      const cfgCache=new Map(),cfgOf=(type,date)=>{const k=type+"|"+date;if(!cfgCache.has(k))cfgCache.set(k,rpcRuleConfig(rule,type,date));return cfgCache.get(k)};
+      const mine=()=>{const c=(typeof dBandRead==="function"&&document.getElementById("bl_0")?dBandRead():null)||(typeof dCfg!=="undefined"?dCfg:null);if(!c)throw new Error("set your bands in DSM calculation → bands table first");return c};
+      const nameOf=rl=>rl==="__mine"?"My bands":ruleName(rl);
+      const mkCfg=rl=>{const cache=new Map(),mc=rl==="__mine"?mine():null;return (type,date)=>{if(mc)return mc;const k=type+"|"+date;if(!cache.has(k))cache.set(k,rpcRuleConfig(rl,type,date));return cache.get(k)}};
+      const cfgOf=mkCfg(rule);
       const all=new Set();let nb=0,first=null,limitsChange=false,blocks=0;
       for(const x of loaded){x.days=keep?x.days.filter(d=>keep.has(d.date)):x.days;x.type=typeOf(x.p.key);
-        for(const d of x.days){const c=cfgOf(x.type,d.date);if(!c)throw new Error(`${ruleName(rule)} has no settings for ${d.date}; choose other dates or another method`);
+        for(const d of x.days){const c=cfgOf(x.type,d.date);if(!c)throw new Error(`${nameOf(rule)} has no settings for ${d.date}; choose other dates or another method`);
           if(!first){first=c;nb=c.limits.length+1}if(c.limits.length+1!==nb)throw new Error("the band rule changes inside the period. Compare each period separately with the From and To dates.");
           if(c.limits.join()!==first.limits.join())limitsChange=true;all.add(d.date);blocks+=d.rows.length}}
       const fallback=+((window.REHIST&&document.getElementById("pc_rate")||{}).value)||2.5;
-      const res=loaded.map((x,i)=>{
+      const run=(cf,n)=>loaded.map((x,i)=>{
         const ppa=med(x.days,"p")||fallback,avc=med(x.days,"v");
         if(!(avc>0))throw new Error(`${x.p.plant}: its data has no available capacity (AvC), so it cannot be compared`);
-        const o=QCAVIEW.stats(x.p.plant,QCAVIEW.COL[i%QCAVIEW.COL.length],x.days,d=>cfgOf(x.type,d),ppa,avc,nb);
+        const o=QCAVIEW.stats(x.p.plant,QCAVIEW.COL[i%QCAVIEW.COL.length],x.days,d=>cf(x.type,d),ppa,avc,n);
         o.key=x.p.key;o.ps=psOf(x.p.plant);o.from=x.days[0].date;o.to=x.days[x.days.length-1].date;return o;
       });
+      const res=run(cfgOf,nb);
+      // optional second band setting (B) on the same QCAs and days
+      let alt=null;const rule2=g("qp_rule2").value;
+      if(rule2&&rule2!==rule){const cf2=mkCfg(rule2);let c2=null;
+        for(const x of loaded)for(const d of x.days){const c=cf2(x.type,d.date);if(!c)throw new Error(`${nameOf(rule2)} (B) has no settings for ${d.date}`);if(!c2)c2=c;if(c.limits.length!==c2.limits.length)throw new Error("the B bands change their number inside the period")}
+        alt={res:run(cf2,c2.limits.length+1),cfg:c2,ruleTxt:nameOf(rule2)}}
       if(res.some(o=>!(o.act>0)))throw new Error("a QCA has no actual generation in these dates, so DSM cost per unit cannot be worked out");
       res.sort((a,b)=>a.pu-b.pu);
       const dates=[...all].sort(),regs=[...new Set(ps.map(p=>p.region))].join(", ");
-      QCAVIEW.render({res,dates,cfg:first,limitsChange,kept:blocks,spv:`${regs} · ${res.length} published QCAs`,ruleTxt:ruleName(rule),same:false,openRca});
+      QCAVIEW.render({res,dates,cfg:first,limitsChange,kept:blocks,spv:`${regs} · ${res.length} published QCAs`,ruleTxt:nameOf(rule),same:false,openRca,alt});
       msg(`Compared ${res.length} QCAs${keep?` on the ${keep.size} day(s) they all have`:""}.`);
       g("qp_out").scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){msg("Could not compare: "+x.message,true);g("qp_out").classList.add("hide")}
