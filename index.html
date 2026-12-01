@@ -449,11 +449,15 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
   <div class="card" id="ddbox"><b>One day in detail</b>
     <p class="note" style="margin:4px 0 8px">Pick a day to see its 96 blocks: schedule against actual, the DSM of each block split by band, the block map and the block-by-block working.</p>
-    <div class="row"><label class="f" style="flex:0 1 280px"><span class="tip" data-g="dday">Day to inspect (96 blocks)</span><select id="dday"></select></label></div>
+    <select id="dday" class="hide" aria-hidden="true" tabindex="-1"></select>
+    <div class="row" style="align-items:center;gap:8px"><b style="font-size:14px">Days to inspect (96 blocks each)</b><button type="button" class="alt" id="ddall" style="padding:5px 10px">Select all</button><button type="button" class="alt" id="ddnone" style="padding:5px 10px">Clear</button><span class="note" id="ddn"></span></div>
+    <div id="ddpick" class="ddpick" role="group" aria-label="Days to inspect"></div>
+    <h3 id="ddh1" style="margin:14px 0 4px;font-size:16px"></h3>
     <div class="kpis" id="ddkpi" style="margin-top:10px"></div>
     <div class="chartbox" style="height:280px"><canvas id="dc1"></canvas></div>
     <p class="note" style="margin:14px 0 4px"><b>DSM per block, split by band.</b> Orange stack = under-injection (UI) payable, green stack = over-injection (OI) receivable. Light shades are the lower bands (small deviations), dark shades the upper bands (large deviations).</p><div class="chartbox" style="height:320px"><canvas id="dc2"></canvas></div>
     <div id="dtab"></div>
+    <div id="ddmore"></div>
   </div>
   <div class="card"><b>Areas of improvement</b><div id="an_find"></div></div>
   <div class="card"><b>Root cause analysis (RCA)</b><div id="an_rca" style="margin-top:8px"></div><div class="hide"><div class="chartbox"><canvas id="an_cp"></canvas></div></div></div>
@@ -609,6 +613,11 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-concl{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.55;margin:0 0 10px}
 #p9 .qc-why li{margin:6px 0;line-height:1.5}
 #p9 .qc-pill{padding:7px 14px}
+.ddpick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;max-height:150px;overflow:auto}
+.ddpick label{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer;background:#fff}
+.ddpick label:has(input:checked){background:var(--accent);color:#fff;border-color:var(--accent)}
+.ddpick input{margin:0}
+.ddday{border-top:2px solid var(--line);margin-top:22px;padding-top:12px}
 #dpen th,#dpen td,#pa_pen th,#pa_pen td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #dpen table,#pa_pen table{border-collapse:collapse;width:100%}
 #dpen thead th,#pa_pen thead th{background:var(--bg);font-size:12px}
@@ -1734,6 +1743,7 @@ function dCalc(){
   const diff=total.alt!=null&&Math.abs(total.alt-total.pay)>1;
   $("dnote").innerHTML=(total.alt!=null?`Formula used: ${dName(mode)}.`+(diff?` For comparison, ${dName(mode==="brd"?"slice":"brd")} would give a payable of ₹ ${f2(total.alt)}.`:""):"Formula: continuous bands.")+" Receivable rates are the ones you set in the bands table (the BRD does not define them).";
   $("dday").innerHTML=days.map(d=>`<option>${d.date}</option>`).join("");
+  DSEL=new Set([days[0].date]);dPick();
   dRenderPeriods();dRenderDay();
   const short=days.filter(d=>d.count<96).length;
   dm(short?`Calculated ${days.length} day(s). ${short} had fewer than 96 blocks in the file.`:`Calculated ${days.length} day(s).`,short>0);
@@ -1755,17 +1765,49 @@ function dRenderPeriods(){
   bandChart("dp","dcp",rows.map(r=>r.label),rows.map(r=>({pb:r.bp,rb:r.br})),dCur.meta.cfg,"₹ per period",rows.map(r=>+r.settle.toFixed(2)));
   $("dptab").innerHTML=dPTable(rows,false);
 }
-function dRenderDay(){
+/* days chosen in "One day in detail": each one is shown with its own charts and table, one after another */
+let DSEL=new Set();const DMAX=31;
+function dPick(){
   if(!dCur)return;
-  const d=dCur.days.find(x=>x.date===$("dday").value)||dCur.days[0],m=dCur.meta,lab=d.blocks.map(b=>hhmm(b.b));
+  $("ddpick").innerHTML=dCur.days.map(d=>`<label><input type="checkbox" value="${d.date}"${DSEL.has(d.date)?" checked":""}>${d.date}</label>`).join("");
+  $("ddn").textContent=`${DSEL.size} of ${dCur.days.length} day(s) chosen`+(dCur.days.length>DMAX?` · up to ${DMAX} at once`:"");
+}
+$("ddpick").addEventListener("change",e=>{const c=e.target;if(!c.value)return;
+  if(c.checked){if(DSEL.size>=DMAX){c.checked=false;$("ddn").textContent=`Up to ${DMAX} days at once.`;return}DSEL.add(c.value)}
+  else{DSEL.delete(c.value);if(!DSEL.size){DSEL.add(c.value);c.checked=true}}
+  dRenderDay(true)});
+$("ddall").onclick=()=>{if(!dCur)return;DSEL=new Set(dCur.days.slice(0,DMAX).map(d=>d.date));dPick();dRenderDay(true)};
+$("ddnone").onclick=()=>{if(!dCur)return;DSEL=new Set([dCur.days[0].date]);dPick();dRenderDay(true)};
+function dLineCfg(d){
+  return {type:"line",data:{labels:d.blocks.map(b=>hhmm(b.b)),datasets:[{label:"Schedule (MW)",data:d.blocks.map(b=>b.s),borderColor:COLORS[0],backgroundColor:COLORS[0],borderWidth:2,pointRadius:0},{label:"Actual (MW)",data:d.blocks.map(b=>b.a),borderColor:COLORS[2],backgroundColor:COLORS[2],borderWidth:2,pointRadius:0}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},scales:{y:{title:{display:true,text:"MW"},beginAtZero:true},x:{ticks:{maxTicksLimit:13}}}}};
+}
+function dRenderDay(fromPicker){
+  if(!dCur)return;
+  // a single day chosen elsewhere (worst days list, day drop-down) replaces the selection
+  if(fromPicker!==true){const v=$("dday").value;DSEL=new Set([dCur.days.some(x=>x.date===v)?v:dCur.days[0].date]);dPick()}
+  DSEL=new Set([...DSEL].filter(x=>dCur.days.some(d=>d.date===x)));if(!DSEL.size)DSEL.add(dCur.days[0].date);
+  const list=dCur.days.filter(d=>DSEL.has(d.date)),m=dCur.meta,d=list[0];
+  $("dday").value=d.date;$("ddn").textContent=`${DSEL.size} of ${dCur.days.length} day(s) chosen`;
+  $("ddh1").textContent=list.length>1?d.date:"";
   $("ddkpi").innerHTML=dKpi(d.sum);
-  mk("d1","dc1",{type:"line",data:{labels:lab,datasets:[{label:"Schedule (MW)",data:d.blocks.map(b=>b.s),borderColor:COLORS[0],backgroundColor:COLORS[0],borderWidth:2,pointRadius:0},{label:"Actual (MW)",data:d.blocks.map(b=>b.a),borderColor:COLORS[2],backgroundColor:COLORS[2],borderWidth:2,pointRadius:0}]},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},scales:{y:{title:{display:true,text:"MW"},beginAtZero:true},x:{ticks:{maxTicksLimit:13}}}}});
-  bandChart("d2","dc2",lab,d.blocks,m.cfg,"₹ per block");
+  mk("d1","dc1",dLineCfg(d));
+  bandChart("d2","dc2",d.blocks.map(b=>hhmm(b.b)),d.blocks,m.cfg,"₹ per block");
   $("dtab").innerHTML=dTable(d.blocks,m.cfg);
   dPubDay(d);
+  // the other chosen days
+  Object.keys(CH).filter(k=>/^dx[12]_/.test(k)).forEach(k=>{CH[k].destroy();delete CH[k]});
+  $("ddmore").innerHTML=list.slice(1).map((x,i)=>`<div class="ddday"><h3 style="margin:0 0 4px;font-size:16px">${x.date}</h3><div class="kpis" id="ddk_${i}"></div>
+    <div class="chartbox" style="height:280px"><canvas id="ddc1_${i}"></canvas></div><div class="chartbox" style="height:320px"><canvas id="ddc2_${i}"></canvas></div>
+    <details><summary>Block-by-block working for ${x.date}</summary><div id="ddt_${i}"></div></details></div>`).join("");
+  list.slice(1).forEach((x,i)=>{
+    $("ddk_"+i).innerHTML=dKpi(x.sum);
+    mk("dx1_"+i,"ddc1_"+i,dLineCfg(x));
+    bandChart("dx2_"+i,"ddc2_"+i,x.blocks.map(b=>hhmm(b.b)),x.blocks,m.cfg,"₹ per block");
+    const det=$("ddt_"+i).parentNode;det.addEventListener("toggle",()=>{if(det.open&&!$("ddt_"+i).innerHTML)$("ddt_"+i).innerHTML=dTable(x.blocks,m.cfg)},{once:false});
+  });
 }
-$("dcalc").onclick=dCalc;$("dgrp").onchange=dRenderPeriods;$("dday").onchange=dRenderDay;
+$("dcalc").onclick=dCalc;$("dgrp").onchange=dRenderPeriods;$("dday").onchange=()=>dRenderDay();
 $("an_day").addEventListener("click",e=>{const a=e.target.closest("[data-day]");if(!a)return;e.preventDefault();$("dday").value=a.dataset.day;dRenderDay();$("ddbox").scrollIntoView({behavior:"smooth",block:"start"})});
 $("dgoan").onclick=()=>{dsub(3);$("ddbox").scrollIntoView({behavior:"smooth",block:"start"})};
 /* ===== RPC rule library =====
@@ -3931,7 +3973,7 @@ g("an_xl").onclick=anExport;
 function dsub(n){
   if(window.paGiveBack)paGiveBack();
   [1,2,3,4].forEach(i=>{g("d_p"+i).classList.toggle("hide",i!==n);if(g("d_t"+i))g("d_t"+i).classList.toggle("on",i===n)});
-  if(n===2)hRender();if(n===3){anRender();if(typeof dCur!=="undefined"&&dCur)dRenderDay()}
+  if(n===2)hRender();if(n===3){anRender();if(typeof dCur!=="undefined"&&dCur)dRenderDay(true)}
 }
 window.dsub=dsub;
 [1,2,3].forEach(i=>{g("d_t"+i).onclick=()=>dsub(i)});
@@ -4835,7 +4877,7 @@ drawList();
   g("t11").addEventListener("click",async()=>{
     if(!started){started=true;if(window.REHIST)await REHIST.ready()}
     fill();
-    if(mine&&typeof dCur!=="undefined"&&dCur&&g("pa_rca").children.length===0){bring();anRender();dRenderDay()}
+    if(mine&&typeof dCur!=="undefined"&&dCur&&g("pa_rca").children.length===0){bring();anRender();dRenderDay(true)}
   });
 })();
 </script>
