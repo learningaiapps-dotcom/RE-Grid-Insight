@@ -4163,11 +4163,11 @@ function mainReason(L){
   return `with ${Math.round(b.in1)}% of its blocks within ${lim}% of AvC`;
 }
 function conclusion(L){
-  const r=L.res,best=r[0],worst=r[r.length-1],save=saving(L),yr=save/L.dates.length*365;
+  const r=L.res,best=r[0],worst=r[r.length-1],save=saving(L);
   const t=r.map(o=>`${esc(o.name)} ${o.tend==="over"?"over-schedules":o.tend==="under"?"under-schedules":"is balanced"}`).join(", ");
   return `<b>Conclusion.</b> ${esc(best.name)} had the lowest DSM cost: ${puTxt(best)} (net ${best.net>=0?"charge":"gain"} ${money(Math.abs(best.net))}). `+
-    (r.length>1?(L.same?`It was ${money(save)} better than ${esc(worst.name)} over ${L.dates.length} day(s), about ${money(yr)} a year at this rate. `
-      :`At ${esc(worst.name)}'s cost per unit, the same generation would have cost ${money(save)} more over ${L.dates.length} day(s). `):"")+
+    (r.length>1?(L.same?`It was ${money(save)} better than ${esc(worst.name)} over the ${L.dates.length} day(s) chosen. `
+      :`At ${esc(worst.name)}'s cost per unit, the same generation would have cost ${money(save)} more over the ${L.dates.length} day(s) chosen. `):"")+
     `Scheduling tendency: ${t}.`;
 }
 function whyList(L,o){
@@ -4187,6 +4187,7 @@ function whyList(L,o){
 }
 
 /* ---------- render (P = "qc" own plant, "qp" published QCAs) ---------- */
+const fmtD=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
 const SORTS={pu:["Lowest ₹/unit",(a,b)=>a.pu-b.pu],err:["Lowest error",(a,b)=>(a.err||0)-(b.err||0)],in1:["Most blocks in Band 1",(a,b)=>b.in1-a.in1]};
 function sideRows(L,P){
   return [...L.res].sort(SORTS[SORT[P]][1]).map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td><td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td><td>${isFinite(o.err)?o.err.toFixed(1)+"%":"–"}</td><td>${Math.round(o.in1)}%</td></tr>`).join("");
@@ -4200,7 +4201,7 @@ function whyBox(L,P){
 }
 function render(L,P){
   LAST[P]=L;
-  const r=L.res,best=r[0],worst=r[r.length-1],nb=L.cfg.limits.length+1,save=saving(L),perDay=save/L.dates.length;
+  const r=L.res,best=r[0],worst=r[r.length-1],nb=L.cfg.limits.length+1,save=saving(L);
   const bn=Array.from({length:nb},(_,j)=>j===0?`up to ${L.cfg.limits[0]}%`:j<nb-1?`${L.cfg.limits[j-1]}–${L.cfg.limits[j]}%`:`beyond ${L.cfg.limits[nb-2]}%`);
   const c=L.cfg,uC=pickShades(UNDER,nb),oC=pickShades(OVER,nb);
   const maxPu=Math.max(...r.map(o=>o.pu),0.01),maxSide=Math.max(...r.map(o=>Math.max(o.ut,o.ot)),1);
@@ -4214,7 +4215,7 @@ function render(L,P){
       <div class="qc-big"><span class="qc-dot" style="background:${best.color}" aria-hidden="true"></span>${esc(best.name)} · ${best.net>=0?best.pu.toFixed(1)+" paise per unit":"net gain "+Math.abs(best.pu).toFixed(1)+" paise per unit"}</div>
       ${r.length>1?`<p style="margin:2px 0 6px;font-size:15px">${L.same?`${money(save)} less DSM than ${esc(worst.name)} for the same plant and the same generation`:`${(worst.pu-best.pu).toFixed(1)} paise per unit less than ${esc(worst.name)}`}, ${mainReason(L)}.</p>`:""}
       <p class="note" style="margin:0;font-size:13px">${esc(L.spv)} · ${L.dates[0]} to ${L.dates[L.dates.length-1]} (${L.dates.length} day(s), ${n0(L.kept)} ${L.same?"common blocks":"blocks"}) · ${esc(L.ruleTxt)}: ${limitsText(c)}${L.limitsChange?" (the limits change inside the period)":""}.</p></div>
-    ${r.length>1?`<div class="qc-save"><span class="note">Saving vs costliest QCA${L.same?"":` (at ${esc(best.name)}'s generation)`}</span><b>${money(perDay*30).replace(" lakh"," L")} / month</b><span class="note">≈ ${money(perDay*365)} a year at this rate</span></div>`:""}
+    ${r.length>1?`<div class="qc-save"><span class="note">Saving vs costliest QCA (${esc(worst.name)})</span><b>${money(save)}</b><span class="note">${fmtD(L.dates[0])} to ${fmtD(L.dates[L.dates.length-1])} · ${L.dates.length} day(s)${L.same?"":` · at ${esc(best.name)}'s generation`}</span></div>`:""}
   </div></div>
 
   <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Side-by-side</h2>
