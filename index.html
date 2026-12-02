@@ -460,11 +460,11 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <div id="dtab"></div>
     <div id="ddmore"></div>
   </div>
-  <div class="card" id="stbox"><b>Revenue impact statement (your plant data)</b>
-    <p class="note" style="margin:4px 0 8px">Day-wise statement from your own plant figures (schedule, actual, AvC, drawl and the DSM / revenue amounts A–E of your sheet). The app works out F = A + C, G = drawl × contract rate, H = B − E, L = F + G + H and the paise/kWh columns, and checks L against the net payable/receivable NRPC/WRPC/SRPC published for the same day.</p>
-    <div class="tools" style="margin:0 0 8px"><button type="button" class="alt" id="st_tpl">Download template for these dates</button>
-      <label class="alt" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600">Upload filled sheet<input type="file" id="st_file" accept=".xlsx,.xls,.csv" style="display:none"></label>
-      <button type="button" class="alt hide" id="st_xl">Download statement (Excel)</button><button type="button" class="alt hide" id="st_clear">Remove my data</button><span class="note" id="st_msg" role="status"></span></div>
+  <div class="card" id="stbox"><b>Revenue impact statement</b>
+    <p class="note" style="margin:4px 0 8px">Day-wise statement worked out from the loaded data: schedule, actual, AvC, drawl, and the DSM / revenue amounts A–E from this calculation. F = A + C, G = drawl × contract rate, H = B − E, L = F + G + H, plus paise/kWh, with L checked against the published net payable/receivable where the RPC file gives it. If your own plant figures differ (for example your meter data), download the template, fill it in and upload it: your figures then replace the app's for those days.</p>
+    <div class="tools" style="margin:0 0 8px"><button type="button" class="alt" id="st_tpl">Download template (pre-filled)</button>
+      <label class="alt" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600">Use my own plant figures (upload)<input type="file" id="st_file" accept=".xlsx,.xls,.csv" style="display:none"></label>
+      <button type="button" class="alt hide" id="st_xl">Download statement (Excel)</button><button type="button" class="alt hide" id="st_clear">Remove my figures</button><span class="note" id="st_msg" role="status"></span></div>
     <div id="st_tab"></div>
   </div>
   <div class="card"><b>Areas of improvement</b><div id="an_find"></div></div>
@@ -1834,17 +1834,29 @@ const stMsg=(t,bad)=>{$("st_msg").textContent=t;$("st_msg").className="note"+(ba
 // published charge per block: positive = payable by the plant, the same sign as L
 const stPub=d=>{const v=d.blocks.map(b=>b.pub);return v.every(x=>x==null)?null:v.reduce((a,x)=>a+(x||0),0)};
 const stRate=d=>{const p=d.blocks.map(b=>b.price).filter(x=>x>0).sort((a,b)=>a-b);return p.length?p[p.length>>1]:""};
+// the app's own figures for a day, laid out like an RPC DSM statement:
+// A = 0, B = under-injection payable without the drawal (drawal is in G), C = DSM charge (under-injection penalty + the deduction on over-injection beyond the band),
+// D = 0 (that deduction is inside C), E = full value of the over-injected energy at the contract rate
+
+function stAuto(d){
+  let sch=0,act=0,drawl=0,G=0,payb=0,C=0,D=0,E=0,avc=0;
+  d.blocks.forEach(b=>{sch+=Math.max(b.s,0)*250;act+=Math.max(b.a,0)*250;const dr=Math.max(-b.a,0)*250;drawl+=dr;G+=dr*b.price;
+    payb+=b.payb||0;C+=b.dsm||0;D+=b.loss||0;E+=b.recv||0;avc+=b.avc||0});
+  return {sch,act,avc:avc/d.blocks.length,rate:+stRate(d)||0,drawl,A:0,B:payb-G,C:C+D,D:0,E:E+D,Gx:G};
+}
 function stRows(){
   if(!dCur)return [];const mine=stLoad();
-  return dCur.days.map(d=>{const u=mine[d.date];if(!u)return {date:d.date,pubL:stPub(d),has:false};
+  return dCur.days.map(d=>{const u=mine[d.date];
+    if(!u){const o=stAuto(d),F=o.A+o.C,G=o.Gx,H=o.B-o.E,L=F+G+H;
+      return {date:d.date,has:true,src:"App",...o,F,G,H,L,pubL:stPub(d),dsmP:o.act>0?F/o.act*100:0,drP:o.act>0?G/o.act*100:0,rlP:o.act>0?o.D/o.act*100:0}}
     const n=k=>+u[k]||0,F=n("A")+n("C"),G=n("drawl")*n("rate"),H=n("B")-n("E"),L=F+G+H,act=n("act");
-    return {date:d.date,has:true,...Object.fromEntries(ST_COLS.map(([k])=>[k,n(k)])),F,G,H,L,pubL:stPub(d),
+    return {date:d.date,has:true,src:"Your sheet",...Object.fromEntries(ST_COLS.map(([k])=>[k,n(k)])),F,G,H,L,pubL:stPub(d),
       dsmP:act>0?F/act*100:0,drP:act>0?G/act*100:0,rlP:act>0?n("D")/act*100:0}});
 }
 function stRender(){
   if(!dCur||!$("st_tab"))return;
-  const R=stRows(),have=R.filter(r=>r.has);
-  $("st_xl").classList.toggle("hide",!have.length);$("st_clear").classList.toggle("hide",!have.length);
+  const R=stRows(),have=R.filter(r=>r.has),own=R.some(r=>r.src==="Your sheet");
+  $("st_xl").classList.toggle("hide",!have.length);$("st_clear").classList.toggle("hide",!own);
   if(!have.length){$("st_tab").innerHTML=`<p class="note">No plant data for ${dCur.days[0].date} to ${dCur.days[dCur.days.length-1].date} yet. Download the template, fill in your daily figures and upload it. The data stays in this browser.</p>`;return}
   const sum=k=>have.reduce((a,r)=>a+r[k],0),T={date:"Total",has:true};
   ["sch","act","drawl","A","B","C","D","E","F","G","H","L"].forEach(k=>T[k]=sum(k));
@@ -1852,23 +1864,23 @@ function stRender(){
   T.dsmP=T.act>0?T.F/T.act*100:0;T.drP=T.act>0?T.G/T.act*100:0;T.rlP=T.act>0?T.D/T.act*100:0;
   const pubs=have.map(r=>r.pubL);T.pubL=pubs.every(x=>x!=null)?pubs.reduce((a,x)=>a+x,0):null;
   const i0=x=>Math.round(x).toLocaleString("en-IN"),p2=x=>x.toFixed(2);
-  const chk=r=>r.pubL==null?'<td class="note">–</td>':`<td>${i0(r.pubL)}</td><td>${Math.abs(r.L-r.pubL)<=Math.max(5,Math.abs(r.pubL)*0.001)?'<span style="color:#166534;font-weight:700">✓</span>':`<span style="color:#b91c1c;font-weight:700">${i0(r.L-r.pubL)}</span>`}</td>`;
+  const chk=r=>r.pubL==null?'<td class="note">–</td>':`<td>${i0(r.pubL)}</td><td>${Math.abs(r.L-r.pubL)<=Math.max(50,Math.abs(r.pubL)*0.002)?'<span style="color:#166534;font-weight:700">✓</span>':`<span style="color:#b91c1c;font-weight:700">${i0(r.L-r.pubL)}</span>`}</td>`;
   const line=(r,isT)=>r.has?`<tr${isT?' style="font-weight:700;background:#fef9c3"':""}><td style="text-align:left">${r.date}</td><td>${i0(r.sch)}</td><td>${i0(r.act)}</td><td>${r.avc.toFixed(1)}</td><td>${r.rate.toFixed(2)}</td><td>${i0(r.drawl)}</td>
     <td>${i0(r.A)}</td><td>${i0(r.B)}</td><td>${i0(r.C)}</td><td>${i0(r.D)}</td><td>${i0(r.E)}</td><td>${i0(r.F)}</td><td>${i0(r.G)}</td><td>${i0(r.H)}</td><td><b>${i0(r.L)}</b></td>
-    <td>${p2(r.dsmP)}</td><td>${p2(r.drP)}</td><td>${p2(r.rlP)}</td><td><b>${p2(r.dsmP+r.drP+r.rlP)}</b></td>${r.pubL==null?'<td class="note">–</td><td></td>':chk(r)}</tr>`
+    <td>${p2(r.dsmP)}</td><td>${p2(r.drP)}</td><td>${p2(r.rlP)}</td><td><b>${p2(r.dsmP+r.drP+r.rlP)}</b></td>${r.pubL==null?'<td class="note">–</td><td></td>':chk(r)}<td style="text-align:left">${isT?(own?"Mixed":"App"):r.src}</td></tr>`
     :`<tr><td style="text-align:left">${r.date}</td><td colspan="18" class="note">No plant data for this day</td>${r.pubL==null?'<td>–</td><td></td>':`<td>${i0(r.pubL)}</td><td></td>`}</tr>`;
-  const mis=have.filter(r=>r.pubL!=null&&Math.abs(r.L-r.pubL)>Math.max(5,Math.abs(r.pubL)*0.001)).length;
+  const mis=have.filter(r=>r.pubL!=null&&Math.abs(r.L-r.pubL)>Math.max(50,Math.abs(r.pubL)*0.002)).length;
   $("st_tab").innerHTML=`<div class="scroll" style="max-height:none"><table class="sttab"><thead><tr><th style="text-align:left">Date</th><th>Schedule<br>Generation<br>(kWh)</th><th>Actual<br>Generation<br>(kWh)</th><th>Avg AVC<br>(MW)</th><th>Contract<br>Rate<br>(Rs/kWh)</th><th>Drawl<br>Unit<br>(kWh)</th>
     <th>DSM Charge<br>Payable (A)<br>(Rs)</th><th>Revenue<br>payable (B)<br>(Rs)</th><th>DSM Charge<br>Payable (C)<br>(Rs)</th><th>Revenue Loss<br>Above 15% OI<br>(D) (Rs)</th><th>OI Revenue<br>Receivable<br>(E) (Rs)</th>
     <th>Total DSM<br>Charge<br>(F=A+C)</th><th>Drawl<br>Charges (G)<br>drawl × rate</th><th>Revenue<br>Difference<br>(H=B−E)</th><th style="background:#fde68a">Net Payable (+) /<br>Receivable (−)<br>L=F+G+H</th>
-    <th>DSM<br>(Ps/kWh)</th><th>Drawl<br>Charges<br>(Ps/kWh)</th><th>Revenue<br>Loss<br>(Ps/kWh)</th><th>Total Impact<br>on Revenue<br>(Ps/kWh)</th><th>Published<br>net (Rs)</th><th>L vs<br>published</th></tr></thead>
+    <th>DSM<br>(Ps/kWh)</th><th>Drawl<br>Charges<br>(Ps/kWh)</th><th>Revenue<br>Loss<br>(Ps/kWh)</th><th>Total Impact<br>on Revenue<br>(Ps/kWh)</th><th>Published<br>net (Rs)</th><th>L vs<br>published</th><th style="text-align:left">Figures<br>from</th></tr></thead>
     <tbody>${R.map(r=>line(r,false)).join("")}${line(T,true)}</tbody></table></div>
-    <p class="note" style="margin:6px 0 0">${mis?`<b style="color:#b91c1c">${mis} day(s) differ from the published statement</b> (difference shown in red). `:`L matches the published statement on every day with data. `}Paise/kWh = amount ÷ actual generation × 100. Total row: AvC and rate are averages of the days; paise/kWh from the totals.</p>`;
+    <p class="note" style="margin:6px 0 0">${mis?`<b style="color:#b91c1c">${mis} day(s) differ from the published statement</b> (difference shown in red). `:(have.some(r=>r.pubL!=null)?`L matches the published statement on every day. `:`The RPC file has no published net payable for these days, so L cannot be checked. `)}${own?"Days marked “Your sheet” use your uploaded figures; the others use the app's calculation. ":"Figures from the app's calculation: A = 0; B excludes the drawal, which is in G; C = DSM penalty on under-injection plus the deduction on over-injection beyond the band; E = full value of the over-injected energy. "}A difference of up to ₹50 a day (or 0.2%) counts as a match: the RPC rounds every block to whole rupees. Paise/kWh = amount ÷ actual generation × 100. Total row: AvC and rate are averages of the days; paise/kWh from the totals.</p>`;
 }
 $("st_tpl").onclick=()=>{
   if(!dCur)return stMsg("Calculate or analyse a plant first.",true);
   const mine=stLoad(),head=["Date",...ST_COLS.map(c=>c[1])];
-  const aoa=[head,...dCur.days.map(d=>{const u=mine[d.date]||{};return [d.date,...ST_COLS.map(([k])=>u[k]!=null?u[k]:k==="rate"?stRate(d):"")]})];
+  const aoa=[head,...dCur.days.map(d=>{const u=mine[d.date],a=stAuto(d);return [d.date,...ST_COLS.map(([k])=>u&&u[k]!=null?u[k]:+(+a[k]).toFixed(2))]})];
   const fn=`revenue_statement_template_${String(dCur.meta.spv).replace(/[^\w-]+/g,"_").slice(0,50)}_${dCur.days[0].date}_${dCur.days[dCur.days.length-1].date}`;
   if(typeof XLSX==="undefined"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([aoa.map(r=>r.join(",")).join("\n")],{type:"text/csv"}));a.download=fn+".csv";a.click();return}
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=head.map((_,i)=>({wch:i?18:12}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plant data");XLSX.writeFile(wb,fn+".xlsx");
@@ -1903,8 +1915,8 @@ $("st_file").onchange=async e=>{
 $("st_clear").onclick=()=>{if(!confirm("Remove your plant data for this plant from this browser?"))return;try{localStorage.removeItem(stKey())}catch(e){}stRender();stMsg("Your plant data was removed.")};
 $("st_xl").onclick=()=>{
   const R=stRows().filter(r=>r.has);if(!R.length)return;
-  const head=["Date",...ST_COLS.map(c=>c[1]),"Total DSM Charge (F=A+C) (Rs)","Drawl Charges (G) (Rs)","Revenue Difference (H=B-E) (Rs)","Net Payable (+)/Receivable (-) L=F+G+H (Rs)","DSM (Ps/kWh)","Drawl Charges (Ps/kWh)","Revenue Loss (Ps/kWh)","Total Impact on Revenue (Ps/kWh)","Published net (Rs)"];
-  const row=r=>[r.date,...ST_COLS.map(([k])=>r[k]),r.F,+r.G.toFixed(2),r.H,+r.L.toFixed(2),+r.dsmP.toFixed(2),+r.drP.toFixed(2),+r.rlP.toFixed(2),+(r.dsmP+r.drP+r.rlP).toFixed(2),r.pubL==null?"":+r.pubL.toFixed(2)];
+  const head=["Date",...ST_COLS.map(c=>c[1]),"Total DSM Charge (F=A+C) (Rs)","Drawl Charges (G) (Rs)","Revenue Difference (H=B-E) (Rs)","Net Payable (+)/Receivable (-) L=F+G+H (Rs)","DSM (Ps/kWh)","Drawl Charges (Ps/kWh)","Revenue Loss (Ps/kWh)","Total Impact on Revenue (Ps/kWh)","Published net (Rs)","Figures from"];
+  const row=r=>[r.date,...ST_COLS.map(([k])=>+(+r[k]).toFixed(2)),+r.F.toFixed(2),+r.G.toFixed(2),+r.H.toFixed(2),+r.L.toFixed(2),+r.dsmP.toFixed(2),+r.drP.toFixed(2),+r.rlP.toFixed(2),+(r.dsmP+r.drP+r.rlP).toFixed(2),r.pubL==null?"":+r.pubL.toFixed(2),r.src];
   const aoa=[[`${dCur.meta.spv} · revenue impact statement`],[],head,...R.map(row)];
   const fn=`revenue_statement_${String(dCur.meta.spv).replace(/[^\w-]+/g,"_").slice(0,50)}_${R[0].date}_${R[R.length-1].date}`;
   if(typeof XLSX==="undefined")return;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Statement");XLSX.writeFile(wb,fn+".xlsx");
@@ -1917,7 +1929,7 @@ $("dgoan").onclick=()=>{dsub(3);$("ddbox").scrollIntoView({behavior:"smooth",blo
    deviation base = X% of available capacity + (100 - X)% of scheduled generation (X = 100: available capacity only).
    Rules come from data/rpc-rules.json on the website (edited by the admin and uploaded to GitHub), falling back to
    the copy below; anyone can also keep private rules in this browser for comparison. */
-const RULES_BUILTIN=[{"id":"cerc2024","name":"CERC DSM 2024 (available capacity)","desc":"Regulation 8(4) bands with deviation measured against available capacity (X = 100).","rates":{"dsm":[0,10,100],"pay":[100,100,100],"over":[100,90,0],"loss":[0,10,100]},"periods":[{"from":"2024-09-16","to":"2026-03-31","solar":[10,15],"wind":[15,20],"x":{"solar":100,"wind":100}},{"from":"2026-04-01","to":"","solar":[5,10],"wind":[10,15],"x":{"solar":100,"wind":100}}]},{"id":"legacy15","name":"Temporary Band","desc":"Older projects still settled on the earlier rule: 100% both ways up to 15% of AvC, beyond that shortfall 110% and excess 90%.","rates":{"dsm":[0,10],"pay":[100,100],"over":[100,90],"loss":[0,10]},"periods":[{"from":"","to":"","solar":[15],"wind":[15],"x":{"solar":100,"wind":100}}]},{"id":"cerc2024x","name":"CERC DSM 2024 with X factor","desc":"Same bands and rates as CERC DSM 2024, with deviation measured against X% of AvC + (100 - X)% of schedule. X per CERC order of 31 Mar 2026 for existing projects: 100 in 2026-27, 80 in 2027-28, 60, 40, 20, then 0 from 1 Apr 2031. Check the wind values against the order: CERC set separate paths for wind and solar.","rates":{"dsm":[0,10,100],"pay":[100,100,100],"over":[100,90,0],"loss":[0,10,100]},"periods":[{"from":"2024-09-16","to":"2026-03-31","solar":[10,15],"wind":[15,20],"x":{"solar":100,"wind":100}},{"from":"2026-04-01","to":"2027-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":100,"wind":100}},{"from":"2027-04-01","to":"2028-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":80,"wind":80}},{"from":"2028-04-01","to":"2029-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":60,"wind":60}},{"from":"2029-04-01","to":"2030-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":40,"wind":40}},{"from":"2030-04-01","to":"2031-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":20,"wind":20}},{"from":"2031-04-01","to":"","solar":[5,10],"wind":[10,15],"x":{"solar":0,"wind":0}}]}];
+const RULES_BUILTIN=[{"id":"cerc2024","name":"CERC DSM 2024 (available capacity)","desc":"Regulation 8(4) bands with deviation measured against available capacity (X = 100).","rates":{"dsm":[0,10,100],"pay":[100,100,100],"over":[100,90,0],"loss":[0,10,100]},"periods":[{"from":"2024-09-16","to":"2026-03-31","solar":[10,15],"wind":[15,20],"x":{"solar":100,"wind":100}},{"from":"2026-04-01","to":"","solar":[5,10],"wind":[10,15],"x":{"solar":100,"wind":100}}]},{"id":"legacy15","name":"Temporary Band","desc":"Older projects still settled on the earlier RE rule (deviation as % of AvC): up to 15% paid and charged at 100%; beyond that over-injection is paid at 90% (15–25%), 80% (25–35%) and 70% (above 35%), and under-injection carries an extra charge of 10%, 20% and 30%.","rates":{"dsm":[0,10,20,30],"pay":[100,100,100,100],"over":[100,90,80,70],"loss":[0,10,20,30]},"periods":[{"from":"","to":"","solar":[15,25,35],"wind":[15,25,35],"x":{"solar":100,"wind":100}}]},{"id":"cerc2024x","name":"CERC DSM 2024 with X factor","desc":"Same bands and rates as CERC DSM 2024, with deviation measured against X% of AvC + (100 - X)% of schedule. X per CERC order of 31 Mar 2026 for existing projects: 100 in 2026-27, 80 in 2027-28, 60, 40, 20, then 0 from 1 Apr 2031. Check the wind values against the order: CERC set separate paths for wind and solar.","rates":{"dsm":[0,10,100],"pay":[100,100,100],"over":[100,90,0],"loss":[0,10,100]},"periods":[{"from":"2024-09-16","to":"2026-03-31","solar":[10,15],"wind":[15,20],"x":{"solar":100,"wind":100}},{"from":"2026-04-01","to":"2027-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":100,"wind":100}},{"from":"2027-04-01","to":"2028-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":80,"wind":80}},{"from":"2028-04-01","to":"2029-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":60,"wind":60}},{"from":"2029-04-01","to":"2030-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":40,"wind":40}},{"from":"2030-04-01","to":"2031-03-31","solar":[5,10],"wind":[10,15],"x":{"solar":20,"wind":20}},{"from":"2031-04-01","to":"","solar":[5,10],"wind":[10,15],"x":{"solar":0,"wind":0}}]}];
 let RULES_SITE=null;
 const MYRULES_KEY="kd_rpc_rules_mine_v1";
 const loadMyRules=()=>{try{const a=JSON.parse(localStorage.getItem(MYRULES_KEY)||"[]");return Array.isArray(a)?a.filter(r=>!ruleProblem(r)):[]}catch(e){return []}};
