@@ -195,7 +195,7 @@ table.live tr.pend td:first-child{box-shadow:none}
 <div class="bar"><button class="sec" id="sharePreview">Preview</button><button class="sec" id="shareDownload">Download report</button><button id="shareSend">Share report</button></div>
 <div id="shareStatus" role="status" class="muted"></div><div id="shareResult"></div>
 </dialog>
-<div id="toast class="toast" role="status" aria-live="polite"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="vendor/chart.umd.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/jspdf.umd.min.js"></script>
@@ -717,7 +717,7 @@ function planCalc(x){
   const p=P(),bl=x.bdList.map(id=>S.data.bds[id]).filter(Boolean).filter(b=>x.sel[b.id]);
   const cOut=Math.min(p.cTot,bl.filter(b=>b.container).length+(+x.xCont||0)),pOut=Math.min(p.pTot,bl.filter(b=>b.pcs).length+(+x.xPcs||0));
   const downMW=bl.reduce((a,b)=>a+(+b.down||0),0)+(+x.xMW||0);
-  const cap=p.mwh*((+p.soh||100)/100)*(p.cTot-cOut)/p.cTot,pw=Math.max(0,p.mw-Math.max(downMW,pOut*p.mw/p.pTot));
+  const cap=p.mwh*((+p.soh||100)/100)*(p.cTot-cOut)/p.cTot,pw=Math.min(nocLim(p).dis,Math.max(0,p.mw-Math.max(downMW,pOut*p.mw/p.pTot)));
   const usable=cap*Math.max(0,Math.min(p.dod||100,p.socMaxOp-p.socTh))/100,rte=(+x.rte||0)/100;
   let stored=Math.min(usable,Math.max(0,(+x.soc0-p.socTh)/100*cap));
   const rows=x.cycles.map((c,i)=>{const req=+c.req||0,hrs=+c.hrs||0,lim=Math.min(usable,pw*hrs),can=Math.min(req,lim);
@@ -915,6 +915,34 @@ function liveLog(e){
   enqueue(()=>db.collection('oplog').add(rec));
 }
 const FN={d:'Discharge schedule',iex:'IEX buy / sell',note:'Note',amw:'Actual MW',asoc:'Actual SOC',rem:'Remark'};
+/* NOC: read maximum injection (discharging) and maximum drawal (charging) from pasted NOC text */
+function parseNoc(text){
+  const t=String(text||'').replace(/\r/g,'').replace(/[ \t]+/g,' ');
+  const num='(\\d{1,4}(?:[.,]\\d{1,3})?)';
+  const find=words=>{
+    // keyword, then up to 140 characters, then a number followed by MW (e.g. "Max Inj = 160 MW", "maximum drawal ... 171.78 MW")
+    const re=new RegExp('(?:'+words+')[^\\n]{0,140}?'+num+'\\s*(?:MW|M\\.W)','i');
+    const lines=t.split(/\n|(?<=\.)\s(?=\d{1,2}[.)]\s)/);
+    for(const pref of [true,false])for(const l of lines){if(pref&&!/max/i.test(l))continue;const m=l.match(re);if(m)return +m[1].replace(',','.')}
+    const m=t.match(re);return m?+m[1].replace(',','.'):null};
+  const inj=find('inj(?:ection|ected)?\\b|inject|export|evacuat'),drw=find('draw(?:a|l)l?|drawl|withdraw|import');
+  const dt=s=>{let m=s.match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+    m=s.match(/(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:null};
+  let from=null,until=null;const v=t.match(/valid[^\n]{0,60}?from[^\n]{0,15}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}|\d{4}-\d{2}-\d{2})[^\n]{0,30}?(?:to|till|upto|up to|until)[^\n]{0,15}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}|\d{4}-\d{2}-\d{2})/i);
+  if(v){from=dt(v[1]);until=dt(v[2])}else{const u=t.match(/valid[^\n]{0,40}?(?:till|upto|up to|until)[^\n]{0,15}?(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}|\d{4}-\d{2}-\d{2})/i);if(u)until=dt(u[1])}
+  return{inj,drw,from,until};
+}
+const nocLim=p=>({chg:p.maxChargeMW>0?+p.maxChargeMW:+p.mw,dis:p.maxDischargeMW>0?+p.maxDischargeMW:+p.mw});
+// one block's schedule kept inside the NOC limits: discharge (schedule + IEX selling) ≤ max injection, charging (sources + IEX buying) ≤ max drawal
+function capBlock(nb,p){
+  const L=nocLim(p),r=x=>Math.round(x*1000)/1000;let capped=false;
+  const iex=isNum(nb.iex)?+nb.iex:0,d=isNum(nb.d)?+nb.d:0,cs=Object.entries(nb.c||{}).filter(([,v])=>isNum(v));
+  const dis=d+Math.max(iex,0),chg=cs.reduce((a,[,v])=>a+(+v),0)+Math.max(-iex,0);
+  if(dis>L.dis+1e-6){const k=L.dis/dis;if(isNum(nb.d))nb.d=r(d*k);if(iex>0)nb.iex=r(iex*k);capped=true}
+  if(chg>L.chg+1e-6){const k=L.chg/chg;cs.forEach(([id,v])=>nb.c[id]=r(v*k));if(iex<0)nb.iex=r(iex*k);capped=true}
+  return capped;
+}
+const f1n=v=>Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});
 function liveEdit(el){
   const n=+el.dataset.b,f=el.dataset.f,raw=el.value.trim(),bk='b'+n,p=P();
   const txt=f==='note'||f==='rem';let v=txt?raw:(raw===''?null:+raw.replace(/,/g,''));
@@ -924,7 +952,16 @@ function liveEdit(el){
     const o=opsDoc(),b=o.blocks[bk]||{},src=f.startsWith('c.')?f.slice(2):null,cur=src?(b.c||{})[src]:f==='iex'?iexValue(b):b[f];
     if(!txt&&v!=null){if(f!=='iex')v=Math.abs(v);el.value=f==='iex'?v:operationValue(v,!!src)}
     if(String(cur??'')===String(v??''))return;
-    if(!txt&&v!=null&&((f!=='iex'&&v<0)||Math.abs(v)>p.mw*1.25)){toast(`Enter 0 – ${p.mw} MW`);el.value=cur??'';return}
+    if(!txt&&v!=null&&((f!=='iex'&&v<0)||Math.abs(v)>Math.max(p.mw,nocLim(p).chg,nocLim(p).dis)*1.25)){toast(`Enter 0 – ${p.mw} MW`);el.value=cur??'';return}
+    if(!txt&&v!=null){
+      // only the edited value is reduced, so the block's total stays within the NOC limit
+      const L=nocLim(p),iex0=iexValue(b)||0,d0=isNum(b.d)?+b.d:0,cs=Object.entries(b.c||{}).filter(([id,x])=>id!==src&&isNum(x)).reduce((a,[,x])=>a+(+x),0);
+      let nv=v,what='';
+      if(f==='d'){const room=Math.max(0,L.dis-Math.max(iex0,0));if(v>room+1e-6){nv=room;what='discharging is limited to the NOC maximum injection of '+f1n(L.dis)}}
+      else if(src){const room=Math.max(0,L.chg-(cs+Math.max(-iex0,0)));if(v>room+1e-6){nv=room;what='charging is limited to the NOC maximum drawal of '+f1n(L.chg)}}
+      else if(f==='iex'){if(v>0){const room=Math.max(0,L.dis-d0);if(v>room+1e-6){nv=room;what='discharging is limited to the NOC maximum injection of '+f1n(L.dis)}}
+        else if(v<0){const csAll=Object.values(b.c||{}).filter(isNum).reduce((a,x)=>a+(+x),0),room=Math.max(0,L.chg-csAll);if(-v>room+1e-6){nv=-room;what='charging is limited to the NOC maximum drawal of '+f1n(L.chg)}}}
+      if(what){nv=Math.round(nv*1000)/1000;toast(`Block ${n}: ${what} MW, so ${f1n(Math.abs(v))} was reduced to ${f1n(Math.abs(nv))} MW`);v=nv;el.value=f==='iex'?v:operationValue(v,!!src);if(String(cur??'')===String(v??''))return}}
     const patch={at:now,by:S.uid||null};if(f==='iex')patch.iexSigned=true;if(src)patch.c={[src]:v};else patch[f]=v;
     const rt=o.issued&&!txt;
     if(rt){patch.rev=(b.rev||0)+1;if(!b.o)patch.o={d:b.d??null,iex:b.iex??null,c:{...(b.c||{})}}}
@@ -978,16 +1015,17 @@ async function liveUpload(file){
   const o=opsDoc(),srcs=[...o.sources],map=x.sources.map(s=>{let m=srcs.find(e=>(s.contract&&e.contract===s.contract)||e.label===s.label);
     if(!m){const used=srcs.findIndex(e=>/^Charging source \d+$/.test(e.label)&&!Object.values(o.blocks).some(b=>b.c&&isNum(b.c[e.id])));
       if(used>=0){srcs[used]={...srcs[used],...s};m=srcs[used]}else{m={id:'s'+srcs.length,...s};srcs.push(m)}}return m.id});
-  const now=new Date().toISOString(),blocks={};let changed=0;
+  const now=new Date().toISOString(),blocks={},capN=[];let changed=0;
   for(let n=1;n<=96;n++){const u=x.blocks[n];if(!u)continue;const b=o.blocks['b'+n]||{};
-    const nb={d:u.d,iex:u.iex,iexSigned:true,c:Object.fromEntries(map.map((id,j)=>[id,u.c[j]]))};
+    const nb={d:u.d,iex:u.iex,iexSigned:true,c:Object.fromEntries(map.map((id,j)=>[id,u.c[j]]))};if(capBlock(nb,P()))capN.push(n);
     const diff=String(b.d??'')!==String(nb.d??'')||String(b.iex??'')!==String(nb.iex??'')||map.some(id=>String((b.c||{})[id]??'')!==String(nb.c[id]??''));
     if(!diff&&!(u.note&&u.note!==b.note))continue;changed++;
     const patch={...nb,at:now,by:S.uid||null};if(u.note)patch.note=u.note;
     if(o.issued&&diff){patch.rev=(b.rev||0)+1;if(!b.o)patch.o={d:b.d??null,iex:b.iex??null,c:{...(b.c||{})}}}
     blocks['b'+n]=patch}
   liveSet('ops',{sources:srcs,blocks});liveLog({kind:o.issued?'revision-file':'draft',field:`Uploaded ${file.name}: ${changed} block${changed===1?'':'s'} ${o.issued?'revised':'filled'}`});schedSync();
-  toast(`${file.name}: ${changed} block${changed===1?'':'s'} ${o.issued?'revised — site will be asked to acknowledge':'loaded as draft'}`);
+  const L=nocLim(P());
+  toast(`${file.name}: ${changed} block${changed===1?'':'s'} ${o.issued?'revised — site will be asked to acknowledge':'loaded as draft'}`+(capN.length?`. ${capN.length} block(s) were above the NOC limits (max injection ${f1n(L.dis)} MW, max drawal ${f1n(L.chg)} MW) and were reduced to them: ${capN.slice(0,20).join(', ')}${capN.length>20?' …':''}`:''));
 }
 const DAY_ARCHIVE='bessOperationDaysV1';
 function readOperationArchive(){
@@ -1421,9 +1459,11 @@ function vPlants(){
    <fieldset><legend>Plant details</legend><div class="form"><label>Plant name *<input name="name" required value="${esc(e.name)}" placeholder="BESS PSS-10"></label>${fld('manufacturer','BESS manufacturer','text')}${fld('loc','Location','text')}${fld('iexCode','IEX code (optional)','text')}${fld('cod','COD date','date')}${fld('nBlocks','Number of blocks')}</div></fieldset>
    <fieldset><legend>NOC and operating limits</legend><div class="form">
    ${fld('nocFrom','NOC valid from','date')}${fld('nocUntil','NOC valid until','date')}
-   ${fld('maxChargeMW','Maximum charging allowed (MW)','number','min="0"')}
-   ${fld('maxDischargeMW','Maximum discharging allowed (MW)','number','min="0"')}
-   </div><p class="muted">Enter positive MW limits. Leave a limit at 0 to use the plant rated power.</p></fieldset>
+   ${fld('maxChargeMW','Maximum charging allowed (MW) · NOC max drawal','number','min="0"')}
+   ${fld('maxDischargeMW','Maximum discharging allowed (MW) · NOC max injection','number','min="0"')}
+   <label class="wide">Paste the NOC text here (optional): the limits are read from it<textarea id="nocText" rows="4" placeholder="Paste the NOC letter text, e.g.&#10;13. Maximum injection: 160 MW&#10;14. Maximum drawal: 171.78 MW"></textarea></label>
+   <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="sec" id="nocRead">Read limits from NOC</button><span class="muted" id="nocMsg"></span></div>
+   </div><p class="muted">Maximum discharging = NOC maximum injection; maximum charging = NOC maximum drawal. Scheduling never goes above these limits. Leave a limit at 0 to use the plant rated power.</p></fieldset>
    <fieldset><legend>Battery & PCS</legend><div class="form">${fld('mw','Power (MW) *','number','required min="0"')}${fld('mwh','Battery rated capacity (MWh) *','number','required min="0"')}${fld('soh','FAT to SAT SoH %')}
    ${fld('cTot','Total containers *','number','required min="1"')}${fld('pTot','Total PCS *','number','required min="1"')}</div></fieldset>
    <fieldset><legend>Losses and efficiency</legend><div class="form">${fld('dod','DoD %')}${fld('eAux','Auxiliary consumption %')}${fld('eDcC','BESS DC efficiency (charging) %')}${fld('eDcD','BESS DC efficiency (discharging) %')}
@@ -1536,12 +1576,19 @@ function bindPlants(){
   const redraw=()=>{$('#chainBox').innerHTML=chainHtml({...read(),name:read().name});const u=$('#useRte');if(u)u.onclick=useRte};
   const u=$('#useRte');if(u)u.onclick=useRte;
   pf.oninput=()=>{S.pdirty=true;const n=$('#dirtyNote');if(n)n.textContent='Unsaved changes';redraw()};
+  const nr=$('#nocRead');if(nr)nr.onclick=()=>{const t=$('#nocText').value,r=parseNoc(t),m=$('#nocMsg');
+    if(!t.trim()){m.textContent='Paste the NOC text first.';return}
+    const got=[];if(r.inj!=null){pf.elements.maxDischargeMW.value=r.inj;got.push('maximum injection '+r.inj+' MW → maximum discharging')}
+    if(r.drw!=null){pf.elements.maxChargeMW.value=r.drw;got.push('maximum drawal '+r.drw+' MW → maximum charging')}
+    if(r.from){pf.elements.nocFrom.value=r.from;got.push('valid from '+r.from)}if(r.until){pf.elements.nocUntil.value=r.until;got.push('valid until '+r.until)}
+    m.textContent=got.length?'Found: '+got.join('; ')+'. Check the values, then save.':'No injection or drawal limit found. Type the limits in the boxes above.';
+    m.style.color=got.length?'':'var(--bad,#b91c1c)';if(got.length)pf.oninput()};
   const fr=$('#formReset');if(fr)fr.onclick=()=>{EFFK.forEach(k=>{if(pf.elements[k])pf.elements[k].value=PDEF[k]});pf.oninput()};
   const pc=$('#plantCancel');if(pc)pc.onclick=()=>{S.pdirty=false;S.editPlant=null;route()};
   pf.onsubmit=async e=>{e.preventDefault();const o=read();
     if(!o.name){toast('Enter a plant name');return}
     if(o.nocFrom&&o.nocUntil&&o.nocFrom>o.nocUntil){toast('NOC valid until must be on or after valid from');return}
-    if(o.maxChargeMW<0||o.maxDischargeMW<0||o.maxChargeMW>o.mw||o.maxDischargeMW>o.mw){toast('Charging and discharging limits must be between 0 and plant rated MW');return}
+    if(o.maxChargeMW<0||o.maxDischargeMW<0){toast('Charging and discharging limits cannot be negative');return}
     if(!(o.mw>0&&o.mwh>0&&o.cTot>0&&o.pTot>0)){toast('Power, capacity, containers and PCS must be more than 0');return}
     const creating=S.editPlant==='new'||S.sample,id=creating?slug(o.name):S.plant;
     if(creating&&S.real.plants[id]){toast('A plant with this name already exists');return}
