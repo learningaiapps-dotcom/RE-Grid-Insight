@@ -459,6 +459,13 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <div id="dtab"></div>
     <div id="ddmore"></div>
   </div>
+  <div class="card" id="stbox"><b>Revenue impact statement (your plant data)</b>
+    <p class="note" style="margin:4px 0 8px">Day-wise statement from your own plant figures (schedule, actual, AvC, drawl and the DSM / revenue amounts A–E of your sheet). The app works out F = A + C, G = drawl × contract rate, H = B − E, L = F + G + H and the paise/kWh columns, and checks L against the net payable/receivable NRPC/WRPC/SRPC published for the same day.</p>
+    <div class="tools" style="margin:0 0 8px"><button type="button" class="alt" id="st_tpl">Download template for these dates</button>
+      <label class="alt" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600">Upload filled sheet<input type="file" id="st_file" accept=".xlsx,.xls,.csv" style="display:none"></label>
+      <button type="button" class="alt hide" id="st_xl">Download statement (Excel)</button><button type="button" class="alt hide" id="st_clear">Remove my data</button><span class="note" id="st_msg" role="status"></span></div>
+    <div id="st_tab"></div>
+  </div>
   <div class="card"><b>Areas of improvement</b><div id="an_find"></div></div>
   <div class="card"><b>Root cause analysis (RCA)</b><div id="an_rca" style="margin-top:8px"></div><div class="hide"><div class="chartbox"><canvas id="an_cp"></canvas></div></div></div>
   <div class="card"><b>Worst episodes</b><div id="an_ep" style="margin-top:8px"></div><p style="margin:16px 0 4px"><b>Worst days</b></p><div id="an_day"></div><div class="hide"><div class="chartbox"><canvas id="an_cd"></canvas></div></div></div>
@@ -613,6 +620,9 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-concl{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.55;margin:0 0 10px}
 #p9 .qc-why li{margin:6px 0;line-height:1.5}
 #p9 .qc-pill{padding:7px 14px}
+.sttab th,.sttab td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums}
+.sttab thead th{background:var(--bg);font-size:11.5px;line-height:1.25;vertical-align:bottom}
+.sttab{border-collapse:collapse}
 #p9 .qp-my{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:var(--bg)}
 #p9 .qp-my table{width:auto}#p9 .qp-my td,#p9 .qp-my th{padding:4px 8px;text-align:left}
 #p9 .qp-my input{width:80px;padding:5px 7px}
@@ -1749,7 +1759,7 @@ function dCalc(){
   $("dnote").innerHTML=(total.alt!=null?`Formula used: ${dName(mode)}.`+(diff?` For comparison, ${dName(mode==="brd"?"slice":"brd")} would give a payable of ₹ ${f2(total.alt)}.`:""):"Formula: continuous bands.")+" Receivable rates are the ones you set in the bands table (the BRD does not define them).";
   $("dday").innerHTML=days.map(d=>`<option>${d.date}</option>`).join("");
   DSEL=new Set([days[0].date]);dPick();
-  dRenderPeriods();dRenderDay();
+  dRenderPeriods();dRenderDay();stRender();
   const short=days.filter(d=>d.count<96).length;
   dm(short?`Calculated ${days.length} day(s). ${short} had fewer than 96 blocks in the file.`:`Calculated ${days.length} day(s).`,short>0);
 }
@@ -1812,6 +1822,91 @@ function dRenderDay(fromPicker){
     const det=$("ddt_"+i).parentNode;det.addEventListener("toggle",()=>{if(det.open&&!$("ddt_"+i).innerHTML)$("ddt_"+i).innerHTML=dTable(x.blocks,m.cfg)},{once:false});
   });
 }
+/* ===== Revenue impact statement: user's own day-wise plant figures; L checked against the published DSM statement ===== */
+const ST_COLS=[["sch","Schedule Generation (kWh)"],["act","Actual Generation (kWh)"],["avc","Avg AVC (MW)"],["rate","Contract Rate (Rs/kWh)"],["drawl","Drawl Unit (kWh)"],
+  ["A","DSM Charge Payable (A) (Rs)"],["B","Revenue payable (B) (Rs)"],["C","DSM Charge Payable (C) (Rs)"],["D","Revenue Loss Above 15% OI (D) (Rs)"],["E","OI Revenue Receivable (E) (Rs)"]];
+const stKey=()=>"kd_stmt_"+String(dCur&&dCur.meta.spv||"plant").toLowerCase().replace(/[^\w]+/g,"_").slice(0,80);
+const stLoad=()=>{try{return JSON.parse(localStorage.getItem(stKey())||"{}")}catch(e){return {}}};
+const stSave=o=>{try{localStorage.setItem(stKey(),JSON.stringify(o));return true}catch(e){return false}};
+const stMsg=(t,bad)=>{$("st_msg").textContent=t;$("st_msg").className="note"+(bad?" err":"")};
+// published charge per block: positive = payable by the plant, the same sign as L
+const stPub=d=>{const v=d.blocks.map(b=>b.pub);return v.every(x=>x==null)?null:v.reduce((a,x)=>a+(x||0),0)};
+const stRate=d=>{const p=d.blocks.map(b=>b.price).filter(x=>x>0).sort((a,b)=>a-b);return p.length?p[p.length>>1]:""};
+function stRows(){
+  if(!dCur)return [];const mine=stLoad();
+  return dCur.days.map(d=>{const u=mine[d.date];if(!u)return {date:d.date,pubL:stPub(d),has:false};
+    const n=k=>+u[k]||0,F=n("A")+n("C"),G=n("drawl")*n("rate"),H=n("B")-n("E"),L=F+G+H,act=n("act");
+    return {date:d.date,has:true,...Object.fromEntries(ST_COLS.map(([k])=>[k,n(k)])),F,G,H,L,pubL:stPub(d),
+      dsmP:act>0?F/act*100:0,drP:act>0?G/act*100:0,rlP:act>0?n("D")/act*100:0}});
+}
+function stRender(){
+  if(!dCur||!$("st_tab"))return;
+  const R=stRows(),have=R.filter(r=>r.has);
+  $("st_xl").classList.toggle("hide",!have.length);$("st_clear").classList.toggle("hide",!have.length);
+  if(!have.length){$("st_tab").innerHTML=`<p class="note">No plant data for ${dCur.days[0].date} to ${dCur.days[dCur.days.length-1].date} yet. Download the template, fill in your daily figures and upload it. The data stays in this browser.</p>`;return}
+  const sum=k=>have.reduce((a,r)=>a+r[k],0),T={date:"Total",has:true};
+  ["sch","act","drawl","A","B","C","D","E","F","G","H","L"].forEach(k=>T[k]=sum(k));
+  T.avc=have.reduce((a,r)=>a+r.avc,0)/have.length;T.rate=have.reduce((a,r)=>a+r.rate,0)/have.length;
+  T.dsmP=T.act>0?T.F/T.act*100:0;T.drP=T.act>0?T.G/T.act*100:0;T.rlP=T.act>0?T.D/T.act*100:0;
+  const pubs=have.map(r=>r.pubL);T.pubL=pubs.every(x=>x!=null)?pubs.reduce((a,x)=>a+x,0):null;
+  const i0=x=>Math.round(x).toLocaleString("en-IN"),p2=x=>x.toFixed(2);
+  const chk=r=>r.pubL==null?'<td class="note">–</td>':`<td>${i0(r.pubL)}</td><td>${Math.abs(r.L-r.pubL)<=Math.max(5,Math.abs(r.pubL)*0.001)?'<span style="color:#166534;font-weight:700">✓</span>':`<span style="color:#b91c1c;font-weight:700">${i0(r.L-r.pubL)}</span>`}</td>`;
+  const line=(r,isT)=>r.has?`<tr${isT?' style="font-weight:700;background:#fef9c3"':""}><td style="text-align:left">${r.date}</td><td>${i0(r.sch)}</td><td>${i0(r.act)}</td><td>${r.avc.toFixed(1)}</td><td>${r.rate.toFixed(2)}</td><td>${i0(r.drawl)}</td>
+    <td>${i0(r.A)}</td><td>${i0(r.B)}</td><td>${i0(r.C)}</td><td>${i0(r.D)}</td><td>${i0(r.E)}</td><td>${i0(r.F)}</td><td>${i0(r.G)}</td><td>${i0(r.H)}</td><td><b>${i0(r.L)}</b></td>
+    <td>${p2(r.dsmP)}</td><td>${p2(r.drP)}</td><td>${p2(r.rlP)}</td><td><b>${p2(r.dsmP+r.drP+r.rlP)}</b></td>${r.pubL==null?'<td class="note">–</td><td></td>':chk(r)}</tr>`
+    :`<tr><td style="text-align:left">${r.date}</td><td colspan="18" class="note">No plant data for this day</td>${r.pubL==null?'<td>–</td><td></td>':`<td>${i0(r.pubL)}</td><td></td>`}</tr>`;
+  const mis=have.filter(r=>r.pubL!=null&&Math.abs(r.L-r.pubL)>Math.max(5,Math.abs(r.pubL)*0.001)).length;
+  $("st_tab").innerHTML=`<div class="scroll" style="max-height:none"><table class="sttab"><thead><tr><th style="text-align:left">Date</th><th>Schedule<br>Generation<br>(kWh)</th><th>Actual<br>Generation<br>(kWh)</th><th>Avg AVC<br>(MW)</th><th>Contract<br>Rate<br>(Rs/kWh)</th><th>Drawl<br>Unit<br>(kWh)</th>
+    <th>DSM Charge<br>Payable (A)<br>(Rs)</th><th>Revenue<br>payable (B)<br>(Rs)</th><th>DSM Charge<br>Payable (C)<br>(Rs)</th><th>Revenue Loss<br>Above 15% OI<br>(D) (Rs)</th><th>OI Revenue<br>Receivable<br>(E) (Rs)</th>
+    <th>Total DSM<br>Charge<br>(F=A+C)</th><th>Drawl<br>Charges (G)<br>drawl × rate</th><th>Revenue<br>Difference<br>(H=B−E)</th><th style="background:#fde68a">Net Payable (+) /<br>Receivable (−)<br>L=F+G+H</th>
+    <th>DSM<br>(Ps/kWh)</th><th>Drawl<br>Charges<br>(Ps/kWh)</th><th>Revenue<br>Loss<br>(Ps/kWh)</th><th>Total Impact<br>on Revenue<br>(Ps/kWh)</th><th>Published<br>net (Rs)</th><th>L vs<br>published</th></tr></thead>
+    <tbody>${R.map(r=>line(r,false)).join("")}${line(T,true)}</tbody></table></div>
+    <p class="note" style="margin:6px 0 0">${mis?`<b style="color:#b91c1c">${mis} day(s) differ from the published statement</b> (difference shown in red). `:`L matches the published statement on every day with data. `}Paise/kWh = amount ÷ actual generation × 100. Total row: AvC and rate are averages of the days; paise/kWh from the totals.</p>`;
+}
+$("st_tpl").onclick=()=>{
+  if(!dCur)return stMsg("Calculate or analyse a plant first.",true);
+  const mine=stLoad(),head=["Date",...ST_COLS.map(c=>c[1])];
+  const aoa=[head,...dCur.days.map(d=>{const u=mine[d.date]||{};return [d.date,...ST_COLS.map(([k])=>u[k]!=null?u[k]:k==="rate"?stRate(d):"")]})];
+  const fn=`revenue_statement_template_${String(dCur.meta.spv).replace(/[^\w-]+/g,"_").slice(0,50)}_${dCur.days[0].date}_${dCur.days[dCur.days.length-1].date}`;
+  if(typeof XLSX==="undefined"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([aoa.map(r=>r.join(",")).join("\n")],{type:"text/csv"}));a.download=fn+".csv";a.click();return}
+  const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=head.map((_,i)=>({wch:i?18:12}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Plant data");XLSX.writeFile(wb,fn+".xlsx");
+};
+$("st_file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f||!dCur)return;
+  try{
+    let rows;
+    if(/\.csv$/i.test(f.name))rows=(await f.text()).split(/\r?\n/).filter(x=>x.trim()).map(l=>l.split(","));
+    else{if(typeof XLSX==="undefined")throw new Error("the Excel reader is not loaded; save the sheet as CSV");const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""})}
+    const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]+/g,"");
+    const hi=rows.findIndex(r=>r.some(c=>norm(c)==="date"));if(hi<0)throw new Error("no Date column found");
+    const h=rows[hi].map(norm),col=k=>{const name=norm(ST_COLS.find(c=>c[0]===k)[1]);let i=h.indexOf(name);
+      if(i<0){const key={sch:"schedule",act:"actual",avc:"avc",rate:"rate",drawl:"drawl",A:"(a)",B:"(b)",C:"(c)",D:"(d)",E:"(e)"}[k];i=rows[hi].findIndex(c=>String(c).toLowerCase().replace(/\s+/g,"").includes(key))}return i};
+    const ix=Object.fromEntries(ST_COLS.map(([k])=>[k,col(k)])),di=h.indexOf("date"),miss=ST_COLS.filter(([k])=>ix[k]<0).map(c=>c[1]);
+    if(miss.length)throw new Error("missing column(s): "+miss.join(", ")+". Use the template.");
+    // slash dates: month first (10/26/2026) or day first (26/10/2026), decided once for the whole file
+    const sl=rows.slice(hi+1).map(r=>String(r[di]).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/)).filter(Boolean);
+    const monthFirst=sl.some(m=>+m[2]>12)&&!sl.some(m=>+m[1]>12);
+    const toDate=v=>{if(v instanceof Date)return new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+      if(typeof v==="number")return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);
+      const t=String(v).trim();let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+      m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);if(m){const a=+m[1],b=+m[2];return `${m[3]}-${String(monthFirst?a:b).padStart(2,"0")}-${String(monthFirst?b:a).padStart(2,"0")}`}return null};
+    const mine=stLoad();let n=0;
+    for(const r of rows.slice(hi+1)){const d=toDate(r[di]);if(!d)continue;const o={};let ok=false;
+      for(const [k] of ST_COLS){const v=String(r[ix[k]]).replace(/,/g,"").trim();o[k]=v===""?0:+v;if(!isFinite(o[k]))throw new Error(`${d}: "${r[ix[k]]}" is not a number`);if(v!=="")ok=true}
+      if(ok){mine[d]=o;n++}}
+    if(!n)throw new Error("no dated rows with numbers");
+    stSave(mine);stRender();stMsg(`Loaded ${n} day(s) of plant data. Saved in this browser for ${dCur.meta.spv}.`);
+  }catch(x){stMsg("Could not read the sheet: "+x.message,true)}
+};
+$("st_clear").onclick=()=>{if(!confirm("Remove your plant data for this plant from this browser?"))return;try{localStorage.removeItem(stKey())}catch(e){}stRender();stMsg("Your plant data was removed.")};
+$("st_xl").onclick=()=>{
+  const R=stRows().filter(r=>r.has);if(!R.length)return;
+  const head=["Date",...ST_COLS.map(c=>c[1]),"Total DSM Charge (F=A+C) (Rs)","Drawl Charges (G) (Rs)","Revenue Difference (H=B-E) (Rs)","Net Payable (+)/Receivable (-) L=F+G+H (Rs)","DSM (Ps/kWh)","Drawl Charges (Ps/kWh)","Revenue Loss (Ps/kWh)","Total Impact on Revenue (Ps/kWh)","Published net (Rs)"];
+  const row=r=>[r.date,...ST_COLS.map(([k])=>r[k]),r.F,+r.G.toFixed(2),r.H,+r.L.toFixed(2),+r.dsmP.toFixed(2),+r.drP.toFixed(2),+r.rlP.toFixed(2),+(r.dsmP+r.drP+r.rlP).toFixed(2),r.pubL==null?"":+r.pubL.toFixed(2)];
+  const aoa=[[`${dCur.meta.spv} · revenue impact statement`],[],head,...R.map(row)];
+  const fn=`revenue_statement_${String(dCur.meta.spv).replace(/[^\w-]+/g,"_").slice(0,50)}_${R[0].date}_${R[R.length-1].date}`;
+  if(typeof XLSX==="undefined")return;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Statement");XLSX.writeFile(wb,fn+".xlsx");
+};
 $("dcalc").onclick=dCalc;$("dgrp").onchange=dRenderPeriods;$("dday").onchange=()=>dRenderDay();
 $("an_day").addEventListener("click",e=>{const a=e.target.closest("[data-day]");if(!a)return;e.preventDefault();$("dday").value=a.dataset.day;dRenderDay();$("ddbox").scrollIntoView({behavior:"smooth",block:"start"})});
 $("dgoan").onclick=()=>{dsub(3);$("ddbox").scrollIntoView({behavior:"smooth",block:"start"})};
