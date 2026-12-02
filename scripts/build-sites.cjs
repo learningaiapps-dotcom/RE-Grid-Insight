@@ -32,12 +32,12 @@ const tools = {
   2: ["Solar forecast correction", "Estimate and adjust solar generation"],
   3: ["Wind forecast correction", "Estimate and adjust wind generation"],
   4: ["Standalone BESS & block calculator", "Upload a BESS DSM file or check one block"],
-  5: ["QCA DSM engine", "Upload your schedule and actual, see DSM and RCA"],
-  6: ["Published data library", "Stored NR, WR & SR plants; add new RPC files"],
+  5: ["QCA DSM engine", "Upload schedules, RPC files, QCA schedules, TRAS down; see DSM and RCA"],
+  6: ["Published data library", "Stored NR, WR & SR plants (view and download)"],
   7: ["ISTS pooling stations", "Explore grid connection points"],
   8: ["India renewable plants", "Browse solar and wind plants by region"],
   9: ["QCA comparison", "Compare DSM cost and scheduling of QCAs"],
-  10: ["Plant comparison", "Compare plants and DSM methods, TRAS down"],
+  10: ["Plant comparison", "Compare plants and DSM methods"],
   11: ["Plant analysis & RCA", "Pick a published plant and see why it paid DSM"],
 };
 const workflow = between(html, '<div id="steps"', '<div id="p1">');

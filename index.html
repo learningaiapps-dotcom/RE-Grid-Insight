@@ -315,7 +315,10 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div id="p5" class="hide">
 <h1>QCA DSM engine (96 blocks)</h1>
 <p class="sub">Pick an SPV, upload schedule and actual generation for one day or many days, set the PPA rate (or a price for each block), the available capacity and your own deviation bands. You get the payable for under-injection and the receivable for over-injection for each block, and daily totals. Everything stays in this browser.</p>
-<div class="tabs" style="margin-bottom:12px"><button id="d_t1" class="on">Calculation engine</button><button id="d_t3">Deviation analysis &amp; RCA</button><button id="d_t2" style="display:none">Historical logs</button></div>
+<div class="tabs" style="margin-bottom:12px"><button id="d_t1" class="on">Calculation engine</button><button id="d_t3">Deviation analysis &amp; RCA</button><button id="d_t5">RPC file upload &amp; extract</button><button id="d_t6">QCA comparison (my schedules)</button><button id="d_t7">TRAS down &amp; frequency</button><button id="d_t2" style="display:none">Historical logs</button></div>
+<div id="d_p5" class="hide"><p class="sub" style="margin-top:0">Upload one week's published RPC file (NRPC, WRPC or SRPC), choose your plant, then download it or send it to the calculation engine.</p></div>
+<div id="d_p6" class="hide"><p class="sub" style="margin-top:0">Compare forecasting agencies (QCAs) on your own plant with their schedule files and your actual generation.</p></div>
+<div id="d_p7" class="hide"><p class="sub" style="margin-top:0">Upload TRAS down instructions and grid frequency. They are used in the root cause analysis (RCA) and in Plant analysis &amp; RCA.</p></div>
 <div id="d_p1">
 <div class="card">
   <fieldset style="margin:0 0 14px;border:1px solid var(--line);border-radius:8px">
@@ -494,7 +497,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <style>body:not(.is-admin) .admin-only{display:none!important}</style>
 <div id="p6" class="hide">
 <h1>Published data library</h1>
-<p class="sub">Published NRPC, WRPC and SRPC data. Pick a stored plant below, or upload one week's RPC file in the region tabs, choose your plant and download it or click “Add this plant to my library” (saved in this browser only). Only the Admin can add data to the shared library for every user.</p>
+<p class="sub">Published NRPC, WRPC and SRPC data already in the app. Pick a plant to see it, download it or send it for analysis. To upload your own RPC file, use DSM calculation → QCA DSM engine → RPC file upload &amp; extract.</p>
 <div class="card" id="h_box">
   <b>Stored history: NRPC, WRPC &amp; SRPC</b>
   <p class="note" style="margin:4px 0 8px">Old data that is already processed and kept in the app. Pick a plant (SPV) to see it and send it to the QCA DSM engine for analysis. No file needed. <span id="h_count"></span></p>
@@ -504,14 +507,14 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:3 1 420px">Plant / SPV<select id="h_plant"><option value="">Loading the list…</option></select></label>
   </div>
   <div class="tools" style="margin-top:10px"><button id="h_go">Load stored data</button><span class="note" id="h_msg" role="status"></span></div>
-  <details style="margin-top:10px"><summary>Add more data for a plant</summary>
+  <details class="hide" style="margin-top:10px"><summary>Add more data for a plant</summary>
     <p style="margin:6px 0">Upload newer (or missing) data for one or more plants. Use the CSV from <b>Download CSV</b>, or the ZIP from <b>All plants at once</b>, in the NRPC / WRPC / SRPC tabs below. The file name tells the app the region and plant (for example <code>WRPC_KHAVDA_PSS1_….csv</code>). For every date in your file, your rows replace the stored rows; other dates are kept. A plant that is not in the list yet is added.</p>
     <p style="margin:6px 0">Added data is saved in <b>this browser on this computer only</b>. Only the Admin can add data to the shared library for every user.</p>
     <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_file" type="file" accept=".csv,.zip" multiple></label></div>
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_clear">Remove my added data for the selected plant</button><span class="note" id="h_amsg" role="status"></span></div>
   </details>
   <details class="admin-only" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><summary><b>Admin: add data to the shared library (for every user)</b></summary>
-    <p style="margin:6px 0">Upload the ZIP from <b>All plants at once</b> (or plant CSV files) in the NRPC / WRPC / SRPC tabs below. For every date in a file, its rows replace the shared rows of that date; other dates are kept. A plant that is not in the list yet is added. Every user sees the data within about a minute.</p>
+    <p style="margin:6px 0">Upload the ZIP from <b>All plants at once</b> (or plant CSV files) in DSM calculation → QCA DSM engine → RPC file upload &amp; extract. For every date in a file, its rows replace the shared rows of that date; other dates are kept. A plant that is not in the list yet is added. Every user sees the data within about a minute.</p>
     <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_sfile" type="file" accept=".csv,.zip" multiple></label></div>
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_sclear">Remove the shared added data for the selected plant</button><progress id="h_sprog" class="hide" style="width:200px"></progress><span class="note" id="h_smsg" role="status"></span></div>
   </details>
@@ -620,6 +623,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-concl{background:var(--bg);border-radius:8px;padding:12px 14px;line-height:1.55;margin:0 0 10px}
 #p9 .qc-why li{margin:6px 0;line-height:1.5}
 #p9 .qc-pill{padding:7px 14px}
+#pa_rca #stbox{display:none}
 .sttab th,.sttab td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums}
 .sttab thead th{background:var(--bg);font-size:11.5px;line-height:1.25;vertical-align:bottom}
 .sttab{border-collapse:collapse}
@@ -638,8 +642,8 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 #p9 .qc-pill[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 <h1>QCA performance comparison</h1>
-<p class="sub">Compare forecasting agencies (QCAs): who pays the least DSM per MW, whether each one schedules too high or too low, and in which bands its deviations fall.</p>
-<div class="tabs" style="margin-bottom:12px"><button type="button" id="qc_m1" class="on">Compare published QCAs</button><button type="button" id="qc_m2">Compare QCAs on my own plant (upload schedules)</button></div>
+<p class="sub">Compare published QCAs: who pays the least DSM per unit, whether each one schedules too high or too low, and in which bands its deviations fall. To compare QCAs on your own plant with their schedule files, use DSM calculation → QCA DSM engine → QCA comparison (my schedules).</p>
+<div class="tabs" style="display:none"><button type="button" id="qc_m1" class="on">Compare published QCAs</button><button type="button" id="qc_m2">Compare QCAs on my own plant (upload schedules)</button></div>
 <div id="qc_mode1">
 <div class="card">
   <b>1 · Choose the QCAs (2 to 6)</b>
@@ -728,7 +732,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <h1>Plant performance comparison</h1>
 <p class="sub">See which plant pays the least DSM, or how much one plant would pay under different DSM methods.</p>
 
-<div class="tabs" style="margin-bottom:12px"><button type="button" id="pc_m1" class="on">Compare plants</button><button type="button" id="pc_m2">Compare DSM methods for one plant</button><button type="button" id="pc_m3">TRAS down &amp; frequency</button></div>
+<div class="tabs" style="margin-bottom:12px"><button type="button" id="pc_m1" class="on">Compare plants</button><button type="button" id="pc_m2">Compare DSM methods for one plant</button><button type="button" id="pc_m3" class="hide">TRAS down &amp; frequency</button></div>
 
 <div id="pc_mode1">
 <div class="card">
@@ -809,7 +813,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
   <p class="note" style="margin:4px 0 0" id="pa_rng">Leave the dates empty to use every date the plant has.</p>
   <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><span class="note" id="pa_msg" role="status"></span></div>
-  <details id="pa_add" style="margin-top:12px"><summary><b>Can't find your plant? Add it</b></summary>
+  <details id="pa_add" class="hide" style="margin-top:12px"><summary><b>Can't find your plant? Add it</b></summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
       <li>Open <b>Published data library</b>, choose your region's tab (NRPC, WRPC or SRPC) and upload the RPC file published for your plant.</li>
       <li>Pick your plant there and click <b>Add this plant to my library</b>.</li>
@@ -3598,7 +3602,7 @@ function sendUI(p,res){
     <label class="f">Price per block from${sel("p",S.def.p,true)}</label>
     <label class="f" style="flex:0 1 200px">Several rows in one block<select id="${p}_ag"><option value="sum">Add them up</option><option value="avg">Average them</option><option value="first">Use the first row</option></select></label>
    </div>
-   <div class="tools" style="margin-top:10px"><button id="${p}_send">Send to QCA DSM engine and analyse</button><button type="button" class="alt" id="${p}_lib">Add this plant to my library</button><span class="note" id="${p}_smsg"></span></div>`;
+   <div class="tools" style="margin-top:10px"><button id="${p}_send">Send to QCA DSM engine and analyse</button><button type="button" class="alt hide" id="${p}_lib">Add this plant to my library</button><span class="note" id="${p}_smsg"></span></div>`;
   g(p+"_lib").onclick=async()=>{
     const r=window.KDRES&&window.KDRES[p];if(!r||!window.REHIST)return;
     try{const rec=await REHIST.addRes(r);g(p+"_smsg").textContent=`${rec.plant} is saved in your library (this browser), ${rec.first} to ${rec.last}. Open “Plant analysis & RCA” to analyse it.`}
@@ -4072,11 +4076,12 @@ function anExport(){
 g("an_xl").onclick=anExport;
 function dsub(n){
   if(window.paGiveBack)paGiveBack();
-  [1,2,3,4].forEach(i=>{g("d_p"+i).classList.toggle("hide",i!==n);if(g("d_t"+i))g("d_t"+i).classList.toggle("on",i===n)});
+  [1,2,3,4,5,6,7].forEach(i=>{g("d_p"+i).classList.toggle("hide",i!==n);if(g("d_t"+i))g("d_t"+i).classList.toggle("on",i===n)});
+  if(n===6&&g("qc_mode2"))g("qc_mode2").classList.remove("hide");if(n===7&&g("pc_mode3"))g("pc_mode3").classList.remove("hide");
   if(n===2)hRender();if(n===3){anRender();if(typeof dCur!=="undefined"&&dCur)dRenderDay(true)}
 }
 window.dsub=dsub;
-[1,2,3].forEach(i=>{g("d_t"+i).onclick=()=>dsub(i)});
+[1,2,3,5,6,7].forEach(i=>{g("d_t"+i).onclick=()=>dsub(i)});
 // workflow bar
 document.querySelectorAll("#steps [data-go]").forEach(b=>b.onclick=()=>{
   const v=b.dataset.go;
@@ -5102,6 +5107,15 @@ drawList();
   },true);
   // find out once whether this copy runs inside the portal; on the public sites clicks then pass straight through
   fetch("/use",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"}).then(r=>{if(r.status===404||r.status===405||r.status===501)isPublic=true}).catch(()=>{});
+})();
+</script>
+<script id="kd-layout">
+// Inputs live in DSM calculation; the "DSM analysis on published data" pages are view only.
+(function(){
+  const g=id=>document.getElementById(id),mv=(node,to)=>{if(node&&to)to.appendChild(node)};
+  const kbar=g("k_t1")&&g("k_t1").parentNode;mv(kbar,g("d_p5"));["k_p1","k_p2","k_p3"].forEach(id=>mv(g(id),g("d_p5")));
+  const q=g("qc_mode2");if(q){q.classList.remove("hide");mv(q,g("d_p6"))}
+  const t=g("pc_mode3");if(t){t.classList.remove("hide");mv(t,g("d_p7"))}
 })();
 </script>
 <script type="text/plain" id="re_d_plants">
