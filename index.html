@@ -321,9 +321,9 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div class="card">
   <fieldset style="margin:0 0 14px;border:1px solid var(--line);border-radius:8px">
     <legend><b>Data source</b></legend>
-    <div class="tools">
-      <label><input type="radio" name="dsource" id="dsource_import"> Use NRPC, WRPC or SRPC imports</label>
-      <label><input type="radio" name="dsource" id="dsource_own" checked> Upload my own CSV or Excel file</label>
+    <div class="srctabs" role="radiogroup" aria-label="Data source">
+      <label class="src-imp"><input type="radio" name="dsource" id="dsource_import"><span><b>📊 Use NRPC, WRPC or SRPC imports</b><small>Data already extracted from a published RPC file</small></span></label>
+      <label class="src-own"><input type="radio" name="dsource" id="dsource_own" checked><span><b>📁 Upload my own CSV or Excel file</b><small>Your schedule, actual, AvC and price</small></span></label>
     </div>
     <div id="dsource_ownbox" style="margin-top:8px">
       <div class="tools"><button type="button" class="alt" id="dsdl">Download sample CSV</button>
@@ -634,6 +634,17 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 .ddpick input{margin:0}
 .ddday{border-top:2px solid var(--line);margin-top:22px;padding-top:12px}
 #dpen th,#dpen td,#pa_pen th,#pa_pen td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.srctabs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}
+.srctabs label{flex:1 1 280px;display:flex;gap:10px;align-items:center;padding:12px 14px;border:2px solid;border-radius:10px;cursor:pointer;transition:background .15s,box-shadow .15s}
+.srctabs label span{display:flex;flex-direction:column;gap:2px}.srctabs label small{font-size:12px;opacity:.85}
+.srctabs input{width:18px;height:18px;margin:0;flex:0 0 auto}
+.srctabs .src-imp{border-color:#2563eb;background:#eff6ff;color:#1e3a8a}.srctabs .src-imp input{accent-color:#2563eb}
+.srctabs .src-own{border-color:#059669;background:#ecfdf5;color:#065f46}.srctabs .src-own input{accent-color:#059669}
+.srctabs .src-imp:has(input:checked){background:#2563eb;color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.3)}
+.srctabs .src-own:has(input:checked){background:#059669;color:#fff;box-shadow:0 4px 12px rgba(5,150,105,.3)}
+.srctabs label:has(input:checked) input{accent-color:#fff}
+.srctabs label:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.srctabs label:has(input:focus-visible){outline:3px solid #f59e0b;outline-offset:2px}
 #dpen table,#pa_pen table{border-collapse:collapse;width:100%}
 #p12 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}#p12 th,#p12 td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}#p12 th{background:var(--bg);position:sticky;top:0}#p12 td.l,#p12 th.l{text-align:left;white-space:normal}#p12 tr.tot td{font-weight:700;background:#fff7e6}#mp_pick label{display:flex;gap:8px;padding:3px 0;align-items:center}#mp_pick label.in{color:var(--mute)}
 #dpen thead th,#pa_pen thead th{background:var(--bg);font-size:12px}
