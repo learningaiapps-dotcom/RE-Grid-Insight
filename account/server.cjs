@@ -116,6 +116,13 @@ http.createServer(async(req,res)=>{
         if(typeof b.action!=='string'||!/^[a-z_]{2,40}$/.test(b.action)){res.writeHead(400);return res.end()}
         return json(await api('/rest/v1/rpc/regrid_use',token,'POST',{act:b.action,info:typeof b.detail==='string'?b.detail.slice(0,200):null}));
       }
+      if(p==='/my-plants'){
+        // the signed-in user's own plant list (keys of the Published data library)
+        const list=Array.isArray(b.plants)?[...new Set(b.plants)]:null;
+        if(!list||list.length>500||!list.every(k=>typeof k==='string'&&/^(NRPC|WRPC|SRPC)\/[\w.-]{1,120}$/.test(k))){res.writeHead(400);return res.end('Invalid plant list.')}
+        await api('/rest/v1/regrid_my_plants?on_conflict=user_id',token,'POST',{plants:list,updated_at:new Date().toISOString()},'resolution=merge-duplicates');
+        return json({plants:list});
+      }
       if(p==='/seen'){await api('/rest/v1/rpc/regrid_seen',token,'POST',{where_at:typeof b.site==='string'?b.site.slice(0,40):null});return json({})}
       if(p==='/query'){
         // a question from the signed-in user to the administrator
@@ -235,6 +242,7 @@ http.createServer(async(req,res)=>{
       ]);
       return json({approvals,plants});
     }
+    if(p==='/my-plants')return json({plants:(await api('/rest/v1/regrid_my_plants?select=plants&user_id=eq.'+user.id,token))[0]?.plants||[]});
     if(p==='/my-queries')return json(await api('/rest/v1/regrid_queries?select=id,subject,message,status,reply,created_at,replied_at&order=created_at.desc&limit=50&user_id=eq.'+user.id,token));
     if(p==='/admin-data'){
       if(!admin){res.writeHead(403);return res.end('Administrator required.')}

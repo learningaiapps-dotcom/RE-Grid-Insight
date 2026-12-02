@@ -73,7 +73,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div id="task-home" hidden></div>
 <div id="task-workspace" class="wrap">
 <p><a class="task-back" href="index.html?view=full">← All tools</a></p>
-<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t11">Plant analysis &amp; RCA</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE plants map</button></div>
+<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t12">My plants</button><button id="t11">Plant analysis &amp; RCA</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE plants map</button></div>
 <div id="steps" class="note" style="margin:-6px 0 14px"><b>Workflow:</b> <button class="alt" data-go="t6" style="padding:4px 10px">1. Plant region and regional import</button> → <button class="alt" data-go="t5-1" style="padding:4px 10px">2. QCA DSM engine</button> → <button class="alt" data-go="t5-3" style="padding:4px 10px">3. Deviation analysis &amp; RCA</button></div>
 <div id="p1">
 <h1>Solar &amp; wind in 96 time blocks</h1>
@@ -635,6 +635,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 .ddday{border-top:2px solid var(--line);margin-top:22px;padding-top:12px}
 #dpen th,#dpen td,#pa_pen th,#pa_pen td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #dpen table,#pa_pen table{border-collapse:collapse;width:100%}
+#p12 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}#p12 th,#p12 td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}#p12 th{background:var(--bg);position:sticky;top:0}#p12 td.l,#p12 th.l{text-align:left;white-space:normal}#p12 tr.tot td{font-weight:700;background:#fff7e6}#mp_pick label{display:flex;gap:8px;padding:3px 0;align-items:center}#mp_pick label.in{color:var(--mute)}
 #dpen thead th,#pa_pen thead th{background:var(--bg);font-size:12px}
 #dpen .pen-gap,#pa_pen .pen-gap{width:14px;padding:0;background:transparent;border:0}
 #p9 .qc-pill[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -794,6 +795,36 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div class="card hide" id="dcmp"></div>
 </div>
 </div>
+<div id="p12" class="hide">
+<h1>My plants</h1>
+<p class="sub">Choose your plants once. The list is saved to your sign-in, so it is ready every time you log in: analyse all of them together, or open any one for its full RCA.</p>
+<div class="card">
+  <div class="tools" style="justify-content:space-between;align-items:baseline"><b id="mp_head" style="font-size:16px">My plants</b><span class="note" id="mp_where" role="status"></span></div>
+  <div id="mp_list" style="margin-top:8px"></div>
+  <details id="mp_addbox" style="margin-top:12px"><summary><b>+ Add plants to my list</b></summary>
+    <div class="row" style="margin-top:8px">
+      <label class="f" style="flex:0 1 150px">Region<select id="mp_reg"><option value="">All regions</option><option>NRPC</option><option>WRPC</option><option>SRPC</option></select></label>
+      <label class="f" style="flex:1 1 260px">Search plants<input id="mp_q" placeholder="Type part of a plant name, e.g. ADANI"></label>
+    </div>
+    <div id="mp_pick" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:8px"></div>
+    <div class="tools" style="margin-top:8px"><button type="button" class="alt" id="mp_all">Tick all shown</button><button type="button" id="mp_addbtn">Add ticked plants</button><span class="note" id="mp_amsg" role="status"></span></div>
+  </details>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="mp_only"> Show only my plants in the plant lists of the other tabs (Plant analysis, Plant comparison, Published data library)</label>
+</div>
+<div class="card" id="mp_runbox">
+  <b style="font-size:16px">Analyse all my plants</b>
+  <p class="note" style="margin:4px 0 8px">DSM penalty of every plant in your list for the chosen dates, worst first. Click “Open RCA” on any row for its full analysis.</p>
+  <div class="row">
+    <label class="f" style="flex:0 1 170px">From date<input id="mp_from" type="date"></label>
+    <label class="f" style="flex:0 1 170px">To date<input id="mp_to" type="date"></label>
+    <label class="f" style="flex:1 1 300px">DSM method<select id="mp_rule"><option value="auto">Automatic: for each plant, the rule that matches the RPC's published charges</option></select></label>
+  </div>
+  <p class="note" style="margin:4px 0 0" id="mp_rng"></p>
+  <div class="tools" style="margin-top:10px"><button type="button" id="mp_go">Analyse all my plants</button><button type="button" class="alt" id="mp_dl" disabled>Download Excel</button><progress id="mp_prog" class="hide" style="width:160px"></progress><span class="note" id="mp_msg" role="status"></span></div>
+  <div id="mp_kpi" class="kpis" style="margin-top:10px"></div>
+  <div id="mp_res" style="overflow:auto"></div>
+</div>
+</div>
 <div id="p11" class="hide">
 <h1>Plant analysis &amp; RCA</h1>
 <p class="sub">Pick a plant from the published NRPC, WRPC and SRPC data. Its DSM, deviation analysis and likely root causes appear below. No upload needed.</p>
@@ -810,7 +841,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 250px">Grid connectivity<select id="pa_conn"><option value="">Not known</option><option value="gna">GNA (general network access)</option><option value="tgna">T-GNA (temporary network access)</option></select></label>
   </div>
   <p class="note" style="margin:4px 0 0" id="pa_rng">Leave the dates empty to use every date the plant has.</p>
-  <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><span class="note" id="pa_msg" role="status"></span></div>
+  <div class="tools" style="margin-top:10px"><button type="button" id="pa_go">Analyse plant</button><button type="button" class="alt" id="pa_star">☆ Add to My plants</button><span class="note" id="pa_msg" role="status"></span></div>
   <details id="pa_add" class="hide" style="margin-top:12px"><summary><b>Can't find your plant? Add it</b></summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.7">
       <li>Open <b>Published data library</b>, choose your region's tab (NRPC, WRPC or SRPC) and upload the RPC file published for your plant.</li>
@@ -833,7 +864,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <script>
 // ===== Tabs =====
 const dl=(n,t)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=n;a.click()};
-["1","2","3","4","5","6","7","8","9","10","11"].forEach(n=>{$("t"+n).onclick=()=>["1","2","3","4","5","6","7","8","9","10","11"].forEach(m=>{$("p"+m).classList.toggle("hide",m!==n);$("t"+m).classList.toggle("on",m===n)})});
+["1","2","3","4","5","6","7","8","9","10","11","12"].forEach(n=>{$("t"+n).onclick=()=>["1","2","3","4","5","6","7","8","9","10","11","12"].forEach(m=>{$("p"+m).classList.toggle("hide",m!==n);$("t"+m).classList.toggle("on",m===n)})});
 
 // ===== Forecast correction =====
 const LOSSES=[["soil","Soiling",2],["trf","Transformer",1],["cab","Cable",1],["dc","DC-side",2],["inv","Inverter",2]];
@@ -3106,9 +3137,9 @@ g("s_go").onclick=()=>{
   }
   function fill(){
     const reg=g("h_reg").value,q=g("h_q").value.trim().toLowerCase(),prev=g("h_plant").value,all=plants();
-    const list=all.filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q)));
+    const list=(window.MYPL?MYPL.view:x=>x)(all.filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q))));
     g("h_plant").replaceChildren(...list.map(p=>{const u=H.uploads.get(p.key);
-      return new Option(`${p.region} · ${p.plant} · ${u&&!p.added?(p.first<u.first?p.first:u.first)+" to "+(p.last>u.last?p.last:u.last):p.first+" to "+p.last}${u?" · includes your added data":""}`,p.key)}));
+      return new Option(`${window.MYPL?MYPL.star(p.key):""}${p.region} · ${p.plant} · ${u&&!p.added?(p.first<u.first?p.first:u.first)+" to "+(p.last>u.last?p.last:u.last):p.first+" to "+p.last}${u?" · includes your added data":""}`,p.key)}));
     if(!list.length)g("h_plant").add(new Option(all.length?"No plant matches the search":"No stored data found",""));
     if([...g("h_plant").options].some(o=>o.value===prev))g("h_plant").value=prev;
     const n=r=>all.filter(p=>p.region===r).length;
@@ -4559,8 +4590,8 @@ drawList();
   const rules=()=>typeof allRules==="function"?allRules():[];
   function plantOptions(sel){
     const q=g("pc_q").value.trim().toLowerCase(),list=window.REHIST?REHIST.plants():[];
-    const groups={};list.filter(p=>!q||p.plant.toLowerCase().includes(q)||p.key===sel).forEach(p=>(groups[p.region]=groups[p.region]||[]).push(p));
-    return `<option value="">Choose a plant…</option>`+Object.keys(groups).sort().map(r=>`<optgroup label="${r}">${groups[r].map(p=>`<option value="${esc(p.key)}"${p.key===sel?" selected":""}>${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join("")}</optgroup>`).join("");
+    const groups={};(window.MYPL?MYPL.view:x=>x)(list.filter(p=>!q||p.plant.toLowerCase().includes(q)||p.key===sel)).forEach(p=>(groups[p.region]=groups[p.region]||[]).push(p));
+    return `<option value="">Choose a plant…</option>`+Object.keys(groups).sort().map(r=>`<optgroup label="${r}">${groups[r].map(p=>`<option value="${esc(p.key)}"${p.key===sel?" selected":""}>${window.MYPL?MYPL.star(p.key):""}${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join("")}</optgroup>`).join("");
   }
   const ruleOptions=sel=>rules().map(r=>`<option value="${esc(r.id)}"${r.id===sel?" selected":""}>${esc(ruleName(r.id))}</option>`).join("");
   function guessType(key){const n=String(key).toLowerCase();return /wind|_w$|\bw\b|wpp|wtg/.test(n.replace(/.*\//,""))&&!/hybrid|hyb/.test(n)?"wind":/hybrid|hyb/.test(n)?"hybrid":"solar"}
@@ -4616,9 +4647,9 @@ drawList();
   }
   g("pc_m1").onclick=()=>setMode(1);g("pc_m2").onclick=()=>setMode(2);g("pc_m3").onclick=()=>setMode(3);
   function fill2(){
-    const q=g("pc_q2").value.trim().toLowerCase(),prev=g("pc_p2").value,list=(window.REHIST?REHIST.plants():[]).filter(p=>!q||p.plant.toLowerCase().includes(q));
+    const q=g("pc_q2").value.trim().toLowerCase(),prev=g("pc_p2").value,list=(window.MYPL?MYPL.view:x=>x)((window.REHIST?REHIST.plants():[]).filter(p=>!q||p.plant.toLowerCase().includes(q)));
     setTimeout(()=>pubRange("pc_from2","pc_to2","pc_rng2",p2Plant()));
-    g("pc_p2").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}"${p.key===prev?" selected":""}>${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}</option>`).join(""):`<option value="">No plant matches the search</option>`;
+    g("pc_p2").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}"${p.key===prev?" selected":""}>${window.MYPL?MYPL.star(p.key):""}${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}</option>`).join(""):`<option value="">No plant matches the search</option>`;
   }
   g("pc_q2").addEventListener("input",fill2);
   g("pc_p2").addEventListener("change",()=>pubRange("pc_from2","pc_to2","pc_rng2",p2Plant()));
@@ -5025,8 +5056,8 @@ drawList();
   const typeOf=key=>{const n=String(key).toLowerCase().replace(/.*\//,"");return /hybrid|hyb/.test(n)?"hybrid":/wind|_w$|wpp|wtg/.test(n)?"wind":"solar"};
   function fill(){
     const reg=g("pa_reg").value,q=g("pa_q").value.trim().toLowerCase(),prev=g("pa_plant").value;
-    const list=(window.REHIST?REHIST.plants():[]).filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q)));
-    g("pa_plant").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}">${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join(""):`<option value="">No plant matches. See “Can't find your plant?” below.</option>`;
+    const list=(window.MYPL?MYPL.view:x=>x)((window.REHIST?REHIST.plants():[]).filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q))));
+    g("pa_plant").innerHTML=list.length?list.map(p=>`<option value="${esc(p.key)}">${window.MYPL?MYPL.star(p.key):""}${p.region} · ${esc(p.plant)} · ${p.first} to ${p.last}${p.added?" · your data":""}</option>`).join(""):`<option value="">No plant matches. See “Can't find your plant?” below.</option>`;
     if(list.some(p=>p.key===prev))g("pa_plant").value=prev;
     g("pa_type").value=typeOf(g("pa_plant").value);
     range();
@@ -5072,6 +5103,174 @@ drawList();
   });
 })();
 </script>
+<script id="kd-myplants">
+// ===== My plants: each user's own plant list, saved to their sign-in (browser only on the public sites) =====
+(function(){
+  const g=id=>document.getElementById(id);
+  if(!g("p12"))return;
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const msg=(id,t,bad)=>{g(id).textContent=t;g(id).className="note"+(bad?" err":"")};
+  const inr=(v,d=0)=>(+v||0).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+  const LS="re_myplants",LSO="re_myplants_only";
+  const typeOf=key=>{const n=String(key).toLowerCase().replace(/.*\//,"");return /hybrid|hyb/.test(n)?"hybrid":/wind|_w$|wpp|wtg/.test(n)?"wind":"solar"};
+  let keys=[],where="browser",ready=null;
+  const lsGet=()=>{try{const v=JSON.parse(localStorage.getItem(LS)||"[]");return Array.isArray(v)?v.filter(k=>typeof k==="string"):[]}catch(e){return []}};
+  const lsPut=v=>{try{localStorage.setItem(LS,JSON.stringify(v))}catch(e){}};
+  let only=false;try{only=localStorage.getItem(LSO)==="1"}catch(e){}
+  async function load(){
+    try{
+      const r=await fetch("/my-plants",{credentials:"same-origin",headers:{Accept:"application/json"}});
+      if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const j=await r.json();keys=Array.isArray(j.plants)?j.plants:[];where="account";
+        // a list kept in this browser before signing in is added to the account once
+        const local=lsGet().filter(k=>!keys.includes(k));if(local.length){keys=keys.concat(local);await save();lsPut([])}
+        return}
+      where=r.status===401?"signedout":"browser";
+    }catch(e){where="browser"}
+    keys=lsGet();
+  }
+  async function save(){
+    if(where==="account"){
+      const r=await fetch("/my-plants",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({plants:keys})});
+      if(!r.ok)throw new Error(r.status===401?"your sign-in has expired; please sign in again":(await r.text()).slice(0,200)||"HTTP "+r.status);
+    }else lsPut(keys);
+  }
+  const all=()=>window.REHIST?REHIST.plants():[];
+  const has=k=>keys.includes(k);
+  // used by the plant lists of the other tabs: my plants first (marked ★), or only my plants
+  window.MYPL={has,keys:()=>keys.slice(),
+    view:list=>{if(!keys.length)return list;const mine=list.filter(p=>has(p.key));return only?mine:mine.concat(list.filter(p=>!has(p.key)))},
+    star:k=>has(k)?"★ ":"",ready:()=>ready};
+  function refreshOthers(){
+    try{g("pa_reg").dispatchEvent(new Event("change"))}catch(e){}
+    try{g("h_reg").dispatchEvent(new Event("change"))}catch(e){}
+    try{g("pc_q").dispatchEvent(new Event("input"));g("pc_q2").dispatchEvent(new Event("input"))}catch(e){}
+    starBtn();
+  }
+  async function change(next,note){
+    const prev=keys;keys=[...new Set(next)];
+    try{await save();drawList();drawPick();refreshOthers();if(note)msg("mp_amsg",note)}
+    catch(x){keys=prev;drawList();drawPick();msg("mp_amsg","Not saved: "+x.message,true)}
+  }
+  function drawList(){
+    const byKey=new Map(all().map(p=>[p.key,p]));
+    g("mp_head").textContent=`My plants (${keys.length})`;
+    g("mp_where").textContent=where==="account"?"Saved to your sign-in: the same list on every computer.":where==="signedout"?"Saved in this browser only. Sign in to the portal to keep it on your account.":"Saved in this browser only.";
+    if(!keys.length){g("mp_list").innerHTML=`<p class="note" style="margin:4px 0">Your list is empty. Open “+ Add plants to my list” below and tick your plants.</p>`;g("mp_addbox").open=true;g("mp_runbox").classList.add("hide");return}
+    g("mp_runbox").classList.remove("hide");
+    g("mp_list").innerHTML=`<table><thead><tr><th class="l">#</th><th class="l">Region</th><th class="l">Plant</th><th class="l">Published data</th><th></th></tr></thead><tbody>${keys.map((k,i)=>{const p=byKey.get(k);
+      return `<tr><td class="l">${i+1}</td><td class="l">${esc(p?p.region:k.split("/")[0])}</td><td class="l">${esc(p?p.plant:k.replace(/^.*?\/(NRPC|WRPC|SRPC)_/,""))}</td><td class="l">${p?`${p.first} to ${p.last}`:'<span class="err">no longer in the library</span>'}</td>
+      <td style="text-align:right">${p?`<button type="button" class="alt" data-rca="${esc(k)}">Open RCA</button> `:""}<button type="button" class="alt" data-rm="${esc(k)}">Remove</button></td></tr>`}).join("")}</tbody></table>`;
+    pubRange("mp_from","mp_to","mp_rng",keys.map(k=>byKey.get(k)).filter(Boolean));
+    if(!g("mp_from").value&&!g("mp_to").value){const last=keys.map(k=>byKey.get(k)).filter(Boolean).map(p=>p.last).sort().pop();
+      if(last){const d=new Date(last+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-6);g("mp_to").value=last;g("mp_from").value=d.toISOString().slice(0,10)}}
+  }
+  function drawPick(){
+    const reg=g("mp_reg").value,q=g("mp_q").value.trim().toLowerCase();
+    const list=all().filter(p=>(!reg||p.region===reg)&&(!q||p.plant.toLowerCase().includes(q)));
+    const shown=list.slice(0,400);
+    g("mp_pick").innerHTML=shown.length?shown.map(p=>`<label class="${has(p.key)?"in":""}"><input type="checkbox" value="${esc(p.key)}"${has(p.key)?" checked disabled":""}> ${p.region} · ${esc(p.plant)} <span class="note">${p.first} to ${p.last}${has(p.key)?" · in your list":""}</span></label>`).join("")+(list.length>400?`<p class="note">${list.length-400} more: type in Search to narrow the list.</p>`:"")
+      :`<p class="note">${all().length?"No plant matches.":"Loading the plant list…"}</p>`;
+  }
+  g("mp_reg").onchange=drawPick;g("mp_q").addEventListener("input",drawPick);
+  g("mp_all").onclick=()=>g("mp_pick").querySelectorAll("input:not(:disabled)").forEach(c=>c.checked=true);
+  g("mp_addbtn").onclick=()=>{const add=[...g("mp_pick").querySelectorAll("input:checked:not(:disabled)")].map(c=>c.value);
+    if(!add.length)return msg("mp_amsg","Tick one or more plants first.",true);
+    if(keys.length+add.length>500)return msg("mp_amsg","Up to 500 plants can be kept in the list.",true);
+    change(keys.concat(add),`${add.length} plant(s) added.`)};
+  g("mp_only").checked=only;
+  g("mp_only").onchange=()=>{only=g("mp_only").checked;try{localStorage.setItem(LSO,only?"1":"0")}catch(e){}refreshOthers()};
+  function openRca(k){
+    const p=all().find(x=>x.key===k);if(!p)return;
+    g("t11").click();g("pa_reg").value="";g("pa_q").value="";g("pa_reg").dispatchEvent(new Event("change"));
+    g("pa_plant").value=k;g("pa_plant").dispatchEvent(new Event("change"));
+    const f=g("mp_from").value,t=g("mp_to").value;g("pa_from").value=f>=p.first&&f<=p.last?f:"";g("pa_to").value=t>=p.first&&t<=p.last?t:"";
+    g("pa_go").click();
+  }
+  g("mp_list").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.rm)change(keys.filter(k=>k!==b.dataset.rm),"Plant removed.");else if(b.dataset.rca)openRca(b.dataset.rca)});
+  g("mp_res").addEventListener("click",e=>{const b=e.target.closest("button[data-rca]");if(b)openRca(b.dataset.rca)});
+
+  // star button on Plant analysis & RCA
+  function starBtn(){const b=g("pa_star");if(!b)return;const k=g("pa_plant").value;b.disabled=!k;b.textContent=k&&has(k)?"★ In My plants (remove)":"☆ Add to My plants"}
+  if(g("pa_star")){g("pa_plant").addEventListener("change",starBtn);
+    g("pa_star").onclick=()=>{const k=g("pa_plant").value;if(!k)return;change(has(k)?keys.filter(x=>x!==k):keys.concat(k));setTimeout(starBtn,50)}}
+
+  /* ---------- analyse all ---------- */
+  const cache=new Map();let last=null;
+  const med=(days,k)=>{const a=days.flatMap(d=>d.rows.map(x=>x[k]).filter(v=>v>0)).sort((x,y)=>x-y);return a.length?a[a.length>>1]:0};
+  function one(p,days,pick){
+    const type=typeOf(p.key),ppa=med(days,"p")||(+(g("dppa")&&g("dppa").value)||2.5),avc=med(days,"v");
+    if(!(avc>0))throw new Error("no available capacity (AvC) in its data");
+    const cfgsFor=id=>{const m=days.map(d=>rpcRuleConfig(id,type,d.date));return m.some(c=>!c)?null:m};
+    let rule=pick;
+    if(pick==="auto"){
+      const cands=allRules().map(r=>r.id).filter(id=>cfgsFor(id));
+      if(!cands.length)throw new Error("no rule in the RPC rule library covers these dates");
+      const hasPub=days.some(d=>d.rows.some(r=>r.pub!=null));
+      if(hasPub&&cands.length>1){const sc=cands.map(id=>{const cs=cfgsFor(id);let m=0;days.forEach((d,k)=>dCompute(d.rows,ppa,avc,"slice",cs[k]).blocks.forEach(b=>{if(pubMis(b))m++}));return {id,m}}).sort((a,b)=>a.m-b.m);rule=sc[0].id}
+      else rule=cands.includes("cerc2024")?"cerc2024":cands[0];
+    }
+    const cs=cfgsFor(rule);if(!cs)throw new Error(`${ruleName(rule)} has no settings for some of these dates`);
+    const T={sch:0,act:0,dsm:0,loss:0,pub:0,pubN:0,avc:0,avcN:0,days:days.length};
+    days.forEach((d,k)=>dCompute(d.rows,ppa,avc,"slice",cs[k]).blocks.forEach(b=>{T.sch+=Math.max(b.s,0)*.25;T.act+=Math.max(b.a,0)*.25;T.dsm+=b.dsm||0;T.loss+=b.loss||0;
+      if(b.pub!=null){T.pub+=b.pub;T.pubN++}if(b.avc>0){T.avc+=b.avc;T.avcN++}}));
+    T.avc=T.avcN?T.avc/T.avcN:avc;T.pen=T.dsm+T.loss;T.perMW=T.avc>0?T.pen/T.avc/T.days:null;T.paise=T.act>0?T.pen/(T.act*1000)*100:null;T.rule=rule;
+    return T;
+  }
+  g("mp_go").onclick=async()=>{
+    const f=g("mp_from").value,t=g("mp_to").value;if(f&&t&&t<f)return msg("mp_msg","The To date is before the From date.",true);
+    const byKey=new Map(all().map(p=>[p.key,p])),ps=keys.map(k=>byKey.get(k)).filter(Boolean);
+    if(!ps.length)return msg("mp_msg","Add plants to your list first.",true);
+    const pick=g("mp_rule").value,pr=g("mp_prog");g("mp_go").disabled=true;g("mp_dl").disabled=true;pr.max=ps.length;pr.value=0;pr.classList.remove("hide");
+    const rows=[],bad=[];
+    for(const [i,p] of ps.entries()){
+      msg("mp_msg",`Calculating ${i+1} of ${ps.length}: ${p.plant}`);pr.value=i;await new Promise(r=>setTimeout(r,0));
+      try{
+        let b=cache.get(p.key);if(!b){const res=await REHIST.load(p.key);b=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");cache.set(p.key,b)}
+        const days=b.days.filter(d=>(!f||d.date>=f)&&(!t||d.date<=t));
+        if(!days.length){bad.push(`${p.plant}: no data on these dates (has ${p.first} to ${p.last})`);continue}
+        rows.push({p,from:days[0].date,to:days[days.length-1].date,T:one(p,days,pick)});
+      }catch(x){bad.push(`${p.plant}: ${x.message}`)}
+    }
+    pr.classList.add("hide");g("mp_go").disabled=false;
+    rows.sort((a,b)=>b.T.pen-a.T.pen);last={rows,f,t};
+    render(rows,bad);g("mp_dl").disabled=!rows.length;
+    msg("mp_msg",rows.length?`${rows.length} plant(s) calculated${bad.length?`, ${bad.length} skipped`:""}.`:"No plant could be calculated.",!rows.length);
+  };
+  function render(rows,bad){
+    const S=k=>rows.reduce((a,r)=>a+r.T[k],0),pen=S("pen");
+    g("mp_kpi").innerHTML=rows.length?`<div class="kpi" style="grid-column:1/-1;background:#fff7e6;border-color:#f0c36d"><span>Total penalty of my plants = DSM penalty (under-injection) + revenue loss (over-injection)</span><b>₹ ${inr(pen)} <span style="font-size:15px;font-weight:600">(₹ ${(pen/1e7).toFixed(3)} crore)</span></b><span>Under-injection ₹ ${inr(S("dsm"))} · Over-injection ₹ ${inr(S("loss"))} · ${rows.length} plant(s)</span></div>`:"";
+    const tr=r=>{const T=r.T;return `<tr><td class="l">${esc(r.p.region)}</td><td class="l">${esc(r.p.plant)}</td><td class="l" style="white-space:nowrap">${r.from===r.to?r.from:r.from+" to "+r.to}</td><td>${T.days}</td><td>${inr(T.avc,1)}</td><td>${inr(T.sch)}</td><td>${inr(T.act)}</td><td>${inr(T.dsm)}</td><td>${inr(T.loss)}</td><td><b>${inr(T.pen)}</b></td><td>${T.perMW==null?"–":inr(T.perMW)}</td><td>${T.paise==null?"–":T.paise.toFixed(2)}</td><td class="l">${esc(ruleName(T.rule))}</td><td><button type="button" class="alt" data-rca="${esc(r.p.key)}">Open RCA</button></td></tr>`};
+    g("mp_res").innerHTML=(rows.length?`<table style="margin-top:10px"><thead><tr><th class="l">Region</th><th class="l">Plant</th><th class="l">Dates</th><th>Days</th><th>AvC (MW)</th><th>Scheduled (MWh)</th><th>Actual (MWh)</th><th>Under-injection DSM (₹)</th><th>Over-injection loss (₹)</th><th>Total penalty (₹)</th><th>₹ per MW per day</th><th>Paise per kWh</th><th class="l">DSM method</th><th></th></tr></thead><tbody>${rows.map(tr).join("")}
+      <tr class="tot"><td class="l" colspan="5">Total (${rows.length} plants)</td><td>${inr(S("sch"))}</td><td>${inr(S("act"))}</td><td>${inr(S("dsm"))}</td><td>${inr(S("loss"))}</td><td>${inr(pen)}</td><td></td><td>${S("act")>0?(pen/(S("act")*1000)*100).toFixed(2):"–"}</td><td colspan="2"></td></tr></tbody></table>`:"")+
+      (bad.length?`<p class="note err" style="margin-top:8px">Not calculated: ${bad.map(esc).join("; ")}.</p>`:"");
+  }
+  g("mp_dl").onclick=()=>{
+    if(!last||!last.rows.length||typeof XLSX==="undefined")return;
+    const aoa=[["Region","Plant","From","To","Days","AvC (MW)","Scheduled (MWh)","Actual (MWh)","Under-injection DSM (₹)","Over-injection loss (₹)","Total penalty (₹)","₹ per MW per day","Paise per kWh","DSM method"]];
+    last.rows.forEach(r=>{const T=r.T;aoa.push([r.p.region,r.p.plant,r.from,r.to,T.days,+T.avc.toFixed(2),+T.sch.toFixed(2),+T.act.toFixed(2),Math.round(T.dsm),Math.round(T.loss),Math.round(T.pen),T.perMW==null?"":Math.round(T.perMW),T.paise==null?"":+T.paise.toFixed(2),ruleName(T.rule)])});
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=aoa[0].map((_,i)=>({wch:i===1?40:i===13?34:16}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"My plants");XLSX.writeFile(wb,`My_plants_DSM_${last.f||"all"}_to_${last.t||"all"}.xlsx`);
+  };
+
+  // start: load the list, then (when no tool was asked for in the address) open My plants for users who have a list
+  let started=false;
+  async function start(){
+    if(started)return ready;started=true;
+    ready=(async()=>{
+      if(window.REHIST)await REHIST.ready();
+      await load();
+      g("mp_rule").innerHTML=`<option value="auto">Automatic: for each plant, the rule that matches the RPC's published charges</option>`+allRules().map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+      drawList();drawPick();refreshOthers();
+    })();
+    return ready;
+  }
+  g("t12").addEventListener("click",start);
+  const boot=()=>start().then(()=>{if(keys.length&&!new URLSearchParams(location.search).get("task")&&g("t5")&&g("t5").classList.contains("on")&&!document.body.dataset.touched)g("t12").click()});
+  document.addEventListener("click",e=>{if(e.isTrusted)document.body.dataset.touched="1"},true);
+  if(document.readyState==="complete")setTimeout(boot,0);else window.addEventListener("load",()=>setTimeout(boot,0));
+})();
+</script>
 <script id="kd-usage">
 // ===== Pay-per-use provision: each paid action is checked and logged by the sign-in portal (free while billing is off).
 // On the public sites there is no sign-in and no /use address, so nothing is checked and everything stays free.
@@ -5098,8 +5297,8 @@ drawList();
 // which buttons are paid actions
 (function(){
   const g=id=>document.getElementById(id);
-  const RULES=[[/^dcalc$/,"dsm_calc"],[/^[nws]_send$/,"dsm_calc"],[/^pa_go$/,"plant_analysis"],[/^pc_go2?$/,"plant_compare"],[/^(qp_go|qc_go)$/,"qca_compare"],
-    [/^h_go$/,"library_load"],[/^[nws]_go$/,"rpc_extract"],[/^(dxl|[nws]_csv|[nws]_xl|pc_dl|qc_xl|dcmp_dl)$/,"download"]];
+  const RULES=[[/^dcalc$/,"dsm_calc"],[/^[nws]_send$/,"dsm_calc"],[/^pa_go$/,"plant_analysis"],[/^mp_go$/,"plant_compare"],[/^pc_go2?$/,"plant_compare"],[/^(qp_go|qc_go)$/,"qca_compare"],
+    [/^h_go$/,"library_load"],[/^[nws]_go$/,"rpc_extract"],[/^(dxl|[nws]_csv|[nws]_xl|pc_dl|qc_xl|dcmp_dl|mp_dl)$/,"download"]];
   const sel=id=>{const e=g(id);return e&&e.selectedIndex>=0?e.options[e.selectedIndex].text:""};
   const detail=b=>b.id+({pa_go:" "+sel("pa_plant"),h_go:" "+sel("h_plant"),pc_go2:" "+sel("pc_p2")}[b.id]||"");
   let isPublic=false;

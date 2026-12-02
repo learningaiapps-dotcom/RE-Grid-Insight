@@ -16,9 +16,9 @@ const sites = [
   {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3], url:"https://re-grid-forecast.onrender.com"},
   {id:"maps", title:"Grid Map & RE Location", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
   {id:"bess", title:"BESS operations", tabs:[], url:"https://re-grid-bess-operations.onrender.com"},
-  {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,11,10,9,6], url:"https://re-grid-dsm.onrender.com",
+  {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,12,11,10,9,6], url:"https://re-grid-dsm.onrender.com",
    groups:[{name:"DSM calculation", detail:"Your own data, before RPC publishes", tabs:[5,4]},
-           {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[11,10,9,6]}]},
+           {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[12,11,10,9,6]}]},
 ];
 // main address of the sign-in portal, which serves every site under /dsm/, /forecast/, /maps/ and /bess/
 const PORTAL = "https://re-grid-dsm.in";
@@ -39,6 +39,7 @@ const tools = {
   9: ["QCA comparison", "Compare DSM cost and scheduling of QCAs"],
   10: ["Plant comparison", "Compare plants and DSM methods, TRAS down"],
   11: ["Plant analysis & RCA", "Pick a published plant and see why it paid DSM"],
+  12: ["My plants", "Your saved plants: analyse all of them at once"],
 };
 const workflow = between(html, '<div id="steps"', '<div id="p1">');
 const forecast = between(html, '<div id="p1">', '<div id="p7"');
@@ -49,7 +50,7 @@ const sharedDsm = shared.slice(0, shared.indexOf("function diffChart"));
 const chartAndExcel = between(html, '<script src="vendor/chart', '<style>');
 const chart = chartAndExcel.slice(0, chartAndExcel.indexOf('<script src="vendor/xlsx'));
 const head = between(html, '<style>', '<link rel="stylesheet" href="task-home.css">');
-const prelude = between(html, 'const dl=', '["1","2","3","4","5","6","7","8","9","10","11"].forEach');
+const prelude = between(html, 'const dl=', '["1","2","3","4","5","6","7","8","9","10","11","12"].forEach');
 const baseWeather = between(weather, '// name, Open-Meteo', 'let results=') +
   between(weather, 'async function geocode', 'function llOK');
 const dsmTime = between(html, 'const hhmm=', '\n\nfunction sample');
@@ -166,7 +167,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
       .replace('← All tools', '← All forecasting tools');
     writeFileSync(path.join(out, "mobile.html"), mobile);
   }
-  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10,plantan:11};
+  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10,plantan:11,myplants:12};
   const start = inline(`
 const requestedTab = ${JSON.stringify(query)}[new URLSearchParams(location.search).get("task")];
 document.getElementById("t" + (siteTabs.includes(requestedTab) ? requestedTab : siteTabs[0])).click();
