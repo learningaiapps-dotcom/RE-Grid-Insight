@@ -775,18 +775,18 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 
 <div id="pc_mode3" class="hide">
 <div class="card">
-  <p class="note" style="margin:0 0 6px">Optional. What you upload here is used in <b>Compare plants</b> and saved in this browser. Data shared by the Admin for every user is loaded automatically.</p>
-  <label class="admin-only" style="display:flex;gap:8px;align-items:center;margin:6px 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px"><input type="checkbox" id="pc_share" checked> <b>Admin:</b> save what I upload here (TRAS down, frequency, IEX prices) to the shared data for every user</label>
+  <p class="note" style="margin:0 0 6px">TRAS down, frequency and IEX prices are uploaded by the Admin for every user and used in <b>Compare plants</b> and the RCA automatically.</p>
+  <p class="note admin-only" style="margin:6px 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px"><b>Admin:</b> everything you upload here is saved for every user. Data for a date (or TRAS period) uploaded again replaces the old data. To remove data, use Admin dashboard → Data uploaded.</p>
   <p style="margin:10px 0 4px"><b>TRAS down</b> <span class="note">Periods when the plant was instructed to back down under TRAS (Tertiary Reserve Ancillary Service, down regulation). Results are shown with and without these blocks.</span></p>
-  <div class="tools"><button type="button" class="alt" id="pc_otpl">Download TRAS down template (Excel)</button>
+  <div class="tools admin-only"><button type="button" class="alt" id="pc_otpl">Download TRAS down template (Excel)</button>
     <label class="f" style="flex:0 1 300px">Upload filled TRAS down file<input id="pc_ofile" type="file" accept=".xlsx,.xls,.csv"></label>
-    <button type="button" class="alt" id="pc_oclr">Clear TRAS down</button></div>
+    <button type="button" class="alt hide" id="pc_oclr">Clear TRAS down</button></div>
   <p class="note" id="pc_omsg" role="status" style="margin:6px 0 0"></p>
   <p style="margin:14px 0 4px"><b>Frequency, bay-wise and block-wise</b> <span class="note">Where a plant has several bays, the average is used. The template is filled with the plants chosen in Compare plants.</span></p>
-  <div class="tools"><label class="note">First day <input id="pc_fdate" type="date"></label><label class="note">Days <input id="pc_fdays" type="number" min="1" max="31" value="1" style="width:64px"></label>
+  <div class="tools admin-only"><label class="note">First day <input id="pc_fdate" type="date"></label><label class="note">Days <input id="pc_fdays" type="number" min="1" max="31" value="1" style="width:64px"></label>
     <button type="button" class="alt" id="pc_ftpl">Download frequency template (Excel)</button>
     <label class="f" style="flex:0 1 300px">Upload filled frequency file<input id="pc_ffile" type="file" accept=".xlsx,.xls,.csv"></label>
-    <button type="button" class="alt" id="pc_fclr">Clear frequency</button></div>
+    <button type="button" class="alt hide" id="pc_fclr">Clear frequency</button></div>
   <p class="note" id="pc_fmsg" role="status" style="margin:6px 0 0"></p>
   <p style="margin:14px 0 4px"><b>IEX prices: DAM, GDAM and RTM</b> <span class="note">Market clearing price of each 15-minute block, uploaded by the Admin for every user.</span></p>
   <p class="note admin-only" style="margin:0 0 4px"><b>Admin:</b> choose the market, then upload the day-wise IEX files (Delivery Date, Time Period, Price (Rs./MWh)); several files at once is fine. A file for a date already uploaded replaces that date's prices for that market.</p>
@@ -4640,7 +4640,7 @@ drawList();
     fill2();
     g("pc_fdate").value=g("pc_fdate").value||new Date().toLocaleDateString("en-CA");
     if(!g("pc_rate").value)g("pc_rate").value=(g("dppa")&&+g("dppa").value>0?+g("dppa").value:2.5).toFixed(2);
-    S.ownOut=(await get("outages"))||[];S.ownFreq=(await get("freq"))||[];S.ownIex=(await get("iex"))||{};
+    S.ownOut=[];S.ownFreq=[];S.ownIex={};
     await loadShared();combine();
     if(new URLSearchParams(location.search).get("task")==="marketdata")setMode(3);
   }
@@ -4666,13 +4666,13 @@ drawList();
     S.iex={};for(const m of ["dam","gdam","rtm"]){const o=S.ownIex[m]||[],od=new Set(o.map(r=>r[0]));S.iex[m]=(SH.iex[m]||[]).filter(r=>!od.has(r[0])).concat(o).sort((a,b)=>a[0].localeCompare(b[0])||a[1]-b[1])}
     window.IEXPRICES=S.iex;
     const two=(sh,own,unit)=>sh||own?[sh?`${inr(sh)} ${unit} shared by the Admin`:"",own?`${inr(own)} of yours (saved in this browser)`:""].filter(Boolean).join(" + "):"";
-    msg("pc_omsg",S.out.length?`${S.out.length} TRAS down period(s) loaded: ${two(SH.tras.length,S.ownOut.length,"period(s)")}.`:"No TRAS down loaded.");
-    msg("pc_fmsg",S.freq.length?`${inr(S.freq.length)} frequency value(s) loaded: ${two(SH.freq.length,S.ownFreq.length,"value(s)")}.`:"No frequency loaded.");
+    msg("pc_omsg",S.out.length?`${S.out.length} TRAS down period(s) loaded: ${two(SH.tras.length,S.ownOut.length,"period(s)")}.`:"No TRAS down uploaded by the Admin yet.");
+    msg("pc_fmsg",S.freq.length?`${inr(S.freq.length)} frequency value(s) loaded: ${two(SH.freq.length,S.ownFreq.length,"value(s)")}.`:"No frequency uploaded by the Admin yet.");
     const parts=["dam","gdam","rtm"].map(m=>{const d=new Set(S.iex[m].map(r=>r[0]));return d.size?`${m.toUpperCase()} ${d.size} day(s)`:""}).filter(Boolean);
-    msg("pc_imsg",parts.length?`IEX prices loaded: ${parts.join(", ")}.`+(Object.keys(SH.iex).length?" Includes prices shared by the Admin.":""):"No IEX prices loaded.");
+    msg("pc_imsg",parts.length?`IEX prices loaded: ${parts.join(", ")}.`+(Object.keys(SH.iex).length?" Includes prices shared by the Admin.":""):"No IEX prices uploaded by the Admin yet.");
     drawIex();
   }
-  const sharing=async()=>!!(g("pc_share")&&g("pc_share").checked&&window.READMIN&&await READMIN);
+  const sharing=async()=>!!(window.READMIN&&await READMIN);
   // Admin: send rows to the shared data (in parts, so large frequency files fit)
   async function shareUp(kind,rows,id){
     const step=kind==="tras"?5000:60000;let info=null;
@@ -4683,7 +4683,7 @@ drawList();
   }
   g("t10").addEventListener("click",start);
   // TRAS down (shared by the Admin + the user's own) is also used by the RCA, before this tab is opened
-  Promise.all([get("outages"),loadShared()]).then(([v])=>{if(!started)window.TRASOUT=SH.tras.concat(v||[])});
+  loadShared().then(()=>{if(!started)window.TRASOUT=SH.tras.slice()});
   if(!g("p10").classList.contains("hide"))start();
 
   /* ---------- date pickers limited to the dates with published data ---------- */
@@ -4790,8 +4790,7 @@ drawList();
         out.push({region:iR>=0?String(r[iR]).trim().toUpperCase():"",plant:String(r[iP]).trim(),el:iE>=0?String(r[iE]):"",from:a,to:b,txt:`${String(r[iF]).trim()} to ${String(r[iT]).trim()}`,rem:iX>=0?String(r[iX]):""})});
       const skip=bad.length?` Skipped row(s) ${bad.slice(0,10).join(", ")}: start and end must be valid and the end after the start.`:"";
       if(out.length&&await sharing()){const i=await shareUp("tras",out,"pc_omsg");msg("pc_omsg",`${out.length} TRAS down period(s) saved to the shared data for every user (shared now: ${inr(i.rows)} period(s), ${i.first} to ${i.last}).`+skip);return}
-      S.ownOut=out;await put("outages",out);combine();
-      msg("pc_omsg",`${out.length} TRAS down period(s) loaded and saved in this browser.`+skip,!out.length);
+      msg("pc_omsg",out.length?"Only the Admin can upload TRAS down.":"No valid TRAS down period in the file."+skip,true);
     }catch(x){msg("pc_omsg","Could not read the TRAS down file: "+x.message,true)}
   };
   g("pc_oclr").onclick=async()=>{S.ownOut=[];await put("outages",null);combine();msg("pc_omsg",SH.tras.length?`Your TRAS down cleared. ${SH.tras.length} period(s) shared by the Admin are still used.`:"TRAS down cleared.")};
@@ -4828,8 +4827,7 @@ drawList();
         out.push([date,b,iR>=0?String(r[iR]).trim().toUpperCase():"",String(r[iP]).trim(),iY>=0?String(r[iY]).trim():"",fv])});
       const skip=bad?` ${inr(bad)} row(s) skipped (date, block 1-96 or frequency 45-55 Hz not valid).`:"";
       if(out.length&&await sharing()){const i=await shareUp("freq",out,"pc_fmsg");msg("pc_fmsg",`${inr(out.length)} frequency value(s) saved to the shared data for every user (shared now: ${i.days} day(s), ${i.first} to ${i.last}).`+skip);return}
-      S.ownFreq=out;await put("freq",out);combine();
-      msg("pc_fmsg",`${inr(out.length)} frequency value(s) loaded and saved in this browser.`+skip,!out.length);
+      msg("pc_fmsg",out.length?"Only the Admin can upload frequency.":"No valid frequency value in the file."+skip,true);
     }catch(x){msg("pc_fmsg","Could not read the frequency file: "+x.message,true)}
   };
   g("pc_fclr").onclick=async()=>{S.ownFreq=[];await put("freq",null);combine();msg("pc_fmsg",SH.freq.length?`Your frequency cleared. ${inr(SH.freq.length)} value(s) shared by the Admin are still used.`:"Frequency cleared.")};
