@@ -45,6 +45,15 @@ td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1re
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(22rem,1fr));gap:1rem}
 .right{text-align:right}
 .hide{display:none}
+table.cov{border-collapse:separate;border-spacing:2px;font-size:.78rem;min-width:100%}
+table.cov th{font-weight:650;color:#4c6059;text-align:center;padding:.15rem}
+table.cov th.r{text-align:left;white-space:nowrap;padding-right:.6rem;color:#1d2b25;font-size:.85rem}
+table.cov td{width:2.1rem;height:2rem;text-align:center;border-radius:.35rem;font-weight:700;cursor:default}
+table.cov td.full{background:#16a34a;color:#fff}table.cov td.part{background:#f59e0b;color:#fff;cursor:pointer}table.cov td.none{background:#fecaca;color:#991b1b}
+table.cov td.fut{background:#f1f5f3;color:#b6c4bd}table.cov td.ok{background:#16a34a;color:#fff}table.cov td.click{cursor:pointer}
+table.cov th.we{color:#b45309}
+.legend{display:flex;flex-wrap:wrap;gap:.9rem;font-size:.82rem;color:#4c6059;margin:.4rem 0 .8rem}.legend span::before{content:"";display:inline-block;width:.9rem;height:.9rem;border-radius:.25rem;margin-right:.35rem;vertical-align:-.15rem;background:var(--c)}
+.miss{font-size:.85rem;margin:.25rem 0}.miss b{display:inline-block;min-width:7.5rem}
 </style>
 </head>
 <body>
@@ -59,6 +68,7 @@ td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1re
     <button type="button" data-tab="queries">Queries</button>
     <button type="button" data-tab="billing">Credits &amp; payments</button>
     <button type="button" data-tab="operator">Operator access (BESS)</button>
+    <button type="button" data-tab="data">Data uploaded</button>
   </nav>
   <p role="status" id="message"></p>
 
@@ -129,6 +139,28 @@ td button,.q button{font-size:.8rem;padding:.3rem .55rem;margin:.1rem .2rem .1re
         <button id="operator-copy" type="button" style="margin-top:.5rem">Copy link</button>
       </div>
       <div class="scroll" style="margin-top:1rem"><table class="t"><thead><tr><th>Operator email</th><th>BESS SPV</th><th>Expires (IST)</th><th>Status</th><th>Actions</th></tr></thead><tbody id="operator-approvals"></tbody></table></div>
+    </div>
+  </section>
+  <section id="tab-data" class="hide">
+    <div class="card">
+      <h2>Data uploaded</h2>
+      <p class="help">Which dates have data, so you can upload what is missing. RPC rows show how many plants have data that day (green = every plant, orange = some plants missing: click it to see which, red = nothing uploaded). TRAS down, frequency and IEX prices are the data you share with every user.</p>
+      <div class="tools">
+        <button type="button" id="c_prev" aria-label="Previous month">◀</button><input type="month" id="c_month" aria-label="Month"><button type="button" id="c_next" aria-label="Next month">▶</button>
+        <a href="/dsm/?task=imports" target="_blank" rel="noopener"><button type="button">Upload RPC files</button></a>
+        <a href="/dsm/?task=marketdata" target="_blank" rel="noopener"><button type="button">Upload TRAS down, frequency or IEX prices</button></a>
+        <span class="muted" id="c_note"></span>
+      </div>
+      <div class="legend"><span style="--c:#16a34a">All plants / uploaded</span><span style="--c:#f59e0b">Some plants missing</span><span style="--c:#fecaca">Nothing uploaded</span><span style="--c:#f1f5f3">Future date</span></div>
+      <div class="scroll" style="max-height:none"><table class="cov" id="c_grid"></table></div>
+      <div id="c_detail" style="margin-top:.8rem"></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Missing dates this month</h2><p class="help">Dates up to today with no data, by source. Copy them when you ask for the files.</p><div id="c_miss"></div></div>
+      <div class="card"><h2>Latest data and totals</h2><div id="c_tot"></div>
+        <h2 style="margin-top:1.2rem">Remove shared data</h2><p class="help">Removes TRAS down, frequency or IEX prices you shared, for the dates chosen (leave the dates empty to remove all of that type).</p>
+        <div class="tools"><select id="r_kind"><option value="tras">TRAS down</option><option value="freq">Frequency</option><option value="iex_dam">IEX DAM</option><option value="iex_gdam">IEX GDAM</option><option value="iex_rtm">IEX RTM</option></select>
+          <input type="date" id="r_from" aria-label="From"><input type="date" id="r_to" aria-label="To"><button type="button" id="r_go">Remove</button></div></div>
     </div>
   </section>
 </main>

@@ -1,4 +1,13 @@
 const {readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync, cpSync} = require("node:fs");
+// sorted YYYY-MM-DD dates -> [[first, last], ...] runs of consecutive days
+function toRanges(dates) {
+  const out = [];
+  for (const d of dates) {
+    const last = out[out.length - 1];
+    if (last && Date.parse(d) - Date.parse(last[1]) === 864e5) last[1] = d; else out.push([d, d]);
+  }
+  return out;
+}
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = name => readFileSync(path.join(root, name), "utf8");
@@ -156,7 +165,19 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
     copyFileSync(path.join(root, asset), dest);
   }
   // Stored NRPC / WRPC / SRPC history used by "Stored history" in the regional imports tab.
-  if (site.id === "dsm") cpSync(path.join(root, "data", "history"), path.join(out, "data", "history"), {recursive: true});
+  if (site.id === "dsm") {
+    cpSync(path.join(root, "data", "history"), path.join(out, "data", "history"), {recursive: true});
+    // which dates each stored plant file has (for the Admin "Data uploaded" calendar)
+    const zlib = require("node:zlib"), idx = JSON.parse(read("data/history/index.json")), cov = {updated: idx.updated || "", plants: []};
+    for (const pl of idx.plants) {
+      try {
+        const txt = zlib.gunzipSync(readFileSync(path.join(root, "data", "history", pl.file))).toString("utf8");
+        const dates = [...new Set(txt.split("\n").slice(1).map(l => l.slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+        cov.plants.push({region: pl.region, plant: pl.plant, ranges: toRanges(dates)});
+      } catch (e) { cov.plants.push({region: pl.region, plant: pl.plant, ranges: [], error: e.message}); }
+    }
+    writeFileSync(path.join(out, "data", "history", "coverage.json"), JSON.stringify(cov));
+  }
   if (site.id === "forecast") {
     const mobile = read("mobile.html")
       .replace('<script src="task-picker.js" defer></script>', picker)
@@ -167,7 +188,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
       .replace('← All tools', '← All forecasting tools');
     writeFileSync(path.join(out, "mobile.html"), mobile);
   }
-  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10,plantan:11,myplants:12};
+  const query = {weather:1,solar:2,wind:3,dsm:4,qca:5,imports:6,ists:7,plants:8,qcacmp:9,plantcmp:10,plantan:11,myplants:12,marketdata:10};
   const start = inline(`
 const requestedTab = ${JSON.stringify(query)}[new URLSearchParams(location.search).get("task")];
 document.getElementById("t" + (siteTabs.includes(requestedTab) ? requestedTab : siteTabs[0])).click();

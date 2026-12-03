@@ -46,6 +46,18 @@ async function histIndex(token,change){
   change(idx);idx.updated=new Date().toISOString();
   await histPut('index.json',token,JSON.stringify(idx),'application/json');
 }
+// sorted YYYY-MM-DD dates -> [[first, last], ...] runs of consecutive days
+function toRanges(dates){const out=[];for(const d of dates){const l=out[out.length-1];if(l&&Date.parse(d)-Date.parse(l[1])===864e5)l[1]=d;else out.push([d,d])}return out}
+// Shared market data kept by the administrator (bucket "history", folder market/)
+const MARKET={tras:'TRAS down',freq:'Frequency',iex_dam:'IEX DAM',iex_gdam:'IEX GDAM',iex_rtm:'IEX RTM'};
+async function marketIndex(token,change){
+  const raw=await histGet('market/index.json'),idx=raw?JSON.parse(raw.toString('utf8')):{kinds:{}};
+  change(idx);idx.updated=new Date().toISOString();
+  await histPut('market/index.json',token,JSON.stringify(idx),'application/json');
+}
+const isDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d));
+const minDay=m=>new Date(m*6e4).toISOString().slice(0,10);
+function trasDays(list){const s=new Set();for(const o of list){for(let m=Math.floor(o.from/1440)*1440;m<o.to;m+=1440)s.add(minDay(m))}return [...s].sort()}
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.csv':'text/csv','.png':'image/png'};
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'https://localhost'),p=url.pathname;
@@ -59,7 +71,7 @@ http.createServer(async(req,res)=>{
   try{
     if(req.method==='POST'){
       if(req.headers.origin!=='https://'+req.headers.host || req.headers['content-type']!=='application/json'){res.writeHead(403);return res.end()}
-      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p==='/history-add'?8e6:p==='/operator-share'?24000:8192)){res.writeHead(413);return res.end()}}
+      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p==='/history-add'||p==='/market-add'?8e6:p==='/operator-share'?24000:8192)){res.writeHead(413);return res.end()}}
       const b=JSON.parse(raw);
       if(p==='/logout'){cookie('',0);if(token)await api('/auth/v1/logout?scope=local',token,'POST',{});return json({})}
       if(['/signup','/login','/recover'].includes(p)){
@@ -106,10 +118,54 @@ http.createServer(async(req,res)=>{
         rows=rows.map((r,i)=>[r,i]).sort((x,y)=>x[0][0].localeCompare(y[0][0])||(+x[0][1])-(+y[0][1])||x[1]-y[1]).map(x=>x[0]);
         await histPut(rel,token,zlib.gzipSync([header,...rows].map(r=>r.map(cellOut).join(',')).join('\n')+'\n',{level:9}),'application/gzip');
         const dates=[...new Set(rows.map(r=>r[0]))].sort();
-        const entry={region,plant:b.plant.trim(),file:rel,first:dates[0],last:dates[dates.length-1],dates:dates.length,records:rows.length,
+        const entry={region,plant:b.plant.trim(),file:rel,first:dates[0],last:dates[dates.length-1],dates:dates.length,ranges:toRanges(dates),records:rows.length,
           status:typeof b.status==='string'?b.status.slice(0,20):'',checks:typeof b.checks==='string'?b.checks.slice(0,2000):'',at:new Date().toISOString()};
         await histIndex(token,idx=>{idx.plants=idx.plants.filter(x=>x.file!==rel);idx.plants.push(entry)});
         return json(entry);
+      }
+      if(p==='/market-add'||p==='/market-remove'){
+        // Administrator only: TRAS down periods, frequency and IEX prices shared with every user
+        if(!await api('/rest/v1/rpc/regrid_admin',token,'POST',{})){res.writeHead(403);return res.end('Administrator required.')}
+        const kind=b.kind;if(!MARKET[kind]){res.writeHead(400);return res.end('Unknown data type.')}
+        const file='market/'+kind+(kind==='tras'?'.json':'.csv.gz');
+        const bad=t=>{res.writeHead(400);res.end(t)};
+        // current stored data
+        const old=await histGet(file);
+        let list=kind==='tras'?(old?JSON.parse(old.toString('utf8')):[]):(old?parseCSV(zlib.gunzipSync(old).toString('utf8')).slice(1):[]);
+        if(p==='/market-remove'){
+          const f=b.from,t=b.to;
+          if((f!=null&&!isDay(f))||(t!=null&&!isDay(t)))return bad('Invalid dates.');
+          const inR=d=>(!f||d>=f)&&(!t||d<=t);
+          list=kind==='tras'?list.filter(o=>!trasDays([o]).some(inR)):list.filter(r=>!inR(r[0]));
+        }else{
+          const rows=b.rows;if(!Array.isArray(rows)||!rows.length||rows.length>250000)return bad('No rows, or more than 250,000 rows in one upload.');
+          if(kind==='tras'){
+            const ok=rows.every(o=>o&&typeof o.plant==='string'&&o.plant.length<=160&&Number.isFinite(o.from)&&Number.isFinite(o.to)&&o.from<o.to&&o.to-o.from<=1440*62&&(!o.region||['NRPC','WRPC','SRPC'].includes(o.region)));
+            if(!ok)return bad('Each TRAS down period needs a plant, and a start before its end.');
+            const clean=rows.map(o=>({region:o.region||'',plant:o.plant.trim(),el:String(o.el||'').slice(0,200),from:o.from,to:o.to,txt:String(o.txt||'').slice(0,80),rem:String(o.rem||'').slice(0,300)}));
+            const k=o=>[o.region,o.plant.toLowerCase(),o.from,o.to].join('|'),seen=new Set(clean.map(k));
+            list=list.filter(o=>!seen.has(k(o))).concat(clean).sort((x,y)=>x.from-y.from);
+          }else if(kind==='freq'){
+            if(!rows.every(r=>Array.isArray(r)&&isDay(r[0])&&r[1]>=1&&r[1]<=96&&typeof r[3]==='string'&&r[5]>45&&r[5]<55))return bad('Frequency rows need date, block 1-96, plant and a frequency of 45-55 Hz.');
+            const k=r=>r[0]+'|'+String(r[2]||'').toUpperCase()+'|'+String(r[3]).toLowerCase(),seen=new Set(rows.map(k));
+            list=list.filter(r=>!seen.has(k(r))).concat(rows.map(r=>[r[0],String(+r[1]),String(r[2]||'').toUpperCase().slice(0,8),String(r[3]).slice(0,160),String(r[4]||'').slice(0,40),String(+r[5])]));
+          }else{
+            if(!rows.every(r=>Array.isArray(r)&&isDay(r[0])&&r[1]>=1&&r[1]<=96&&Number.isFinite(+r[2])&&+r[2]>=0&&+r[2]<=100000))return bad('Price rows need date, block 1-96 and a price of 0-100000 Rs/MWh.');
+            const seen=new Set(rows.map(r=>r[0]));
+            list=list.filter(r=>!seen.has(r[0])).concat(rows.map(r=>[r[0],String(+r[1]),String(+r[2]),r[3]==null||r[3]===''?'':String(+r[3])]));
+          }
+        }
+        let dates;
+        if(kind==='tras'){await histPut(file,token,JSON.stringify(list),'application/json');dates=trasDays(list)}
+        else{
+          list.sort((x,y)=>x[0].localeCompare(y[0])||(+x[1])-(+y[1]));
+          const head=kind==='freq'?['date','block','region','plant','bay','freq']:['date','block','price','volume'];
+          await histPut(file,token,zlib.gzipSync([head,...list].map(r=>r.map(v=>cellOut(String(v))).join(',')).join('\n')+'\n',{level:9}),'application/gzip');
+          dates=[...new Set(list.map(r=>r[0]))].sort();
+        }
+        const info={rows:list.length,days:dates.length,first:dates[0]||'',last:dates[dates.length-1]||'',ranges:toRanges(dates),at:new Date().toISOString()};
+        await marketIndex(token,idx=>{idx.kinds=idx.kinds||{};idx.kinds[kind]=info});
+        return json(info);
       }
       if(p==='/use'){
         // one paid action (free while billing is switched off); logged in Supabase

@@ -21,8 +21,8 @@ async function act(fn,done){try{msg('');await fn();if(done)msg(done);await load(
 
 /* ---------- tabs ---------- */
 document.querySelectorAll('.adm-tabs button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
-function show(tab){document.querySelectorAll('.adm-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
-  for(const t of ['overview','users','queries','billing','operator'])el('tab-'+t).classList.toggle('hide',t!==tab);history.replaceState(null,'','#'+tab)}
+function show(tab){if(tab==='data')setTimeout(()=>coverage().catch(e=>msg('Could not read the data list: '+e.message,true)));document.querySelectorAll('.adm-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+  for(const t of ['overview','users','queries','billing','operator','data'])el('tab-'+t).classList.toggle('hide',t!==tab);history.replaceState(null,'','#'+tab)}
 
 /* ---------- overview ---------- */
 function overview(){
@@ -45,7 +45,8 @@ function overview(){
     ['Credits left with users',num(bal,2),'total of all balances','billing',''],
     ['Amount collected',`₹ ${num(paid,2)}`,paid?`₹ ${num(paid30,2)} in the last 30 days`:'online payments not connected yet','billing',''],
     ['Due for erasing',num((D.due||[]).length),'unused accounts (Privacy Notice)','users',''],
-    ['Billing',D.billing?'ON':'OFF',D.billing?'users pay credits per use':'everything is free','billing','']];
+    ['Billing',D.billing?'ON':'OFF',D.billing?'users pay credits per use':'everything is free','billing',''],
+    ['Data uploaded','Calendar','RPC, TRAS down, frequency and IEX dates','data','']];
   el('tiles').replaceChildren(...T.map(([k,v,s,tab,f])=>h('div',{class:'tile click',title:'Open',onclick:()=>{show(tab);if(f){el('u_f').value=f;users()}}},[h('div',{class:'k',text:k}),h('div',{class:'v',text:v}),h('div',{class:'s',text:s})])));
   el('online').replaceChildren(on.length?h('table',{class:'t'},[h('thead',{},h('tr',{},['User','Where','Last signal'].map(x=>h('th',{text:x})))),
     h('tbody',{},on.map(u=>h('tr',{},[h('td',{},[h('span',{class:'dot'}),u.email]),h('td',{text:WHERE[u.last_site]||u.last_site||'Portal'}),h('td',{text:ago(u.last_seen)})])))]):h('p',{class:'muted',text:'Nobody is online right now.'}));
@@ -175,6 +176,77 @@ async function load(){
   el('whoami').textContent='Signed in as '+D.me;el('updated').textContent='Updated '+ist(D.now);
   overview();users();due();queries();billing();operators().catch(e=>msg(e.message,true));
 }
-el('refresh').onclick=()=>load();
-show(['overview','users','queries','billing','operator'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');
+el('refresh').onclick=()=>{load();if(location.hash==='#data')coverage(true)};
+show(['overview','users','queries','billing','operator','data'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');
 load();setInterval(()=>{if(!document.hidden)load()},60000);
+
+/* ---------- data uploaded (RPC library, TRAS down, frequency, IEX prices) ---------- */
+const STORE='https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/';
+const KINDS=[['tras','TRAS down'],['freq','Frequency'],['iex_dam','IEX DAM'],['iex_gdam','IEX GDAM'],['iex_rtm','IEX RTM']];
+let COV=null,covLoading=null;
+const getJSON=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+const todayIST=()=>new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);
+const addDay=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+function rangesToSet(rs){const s=new Set();for(const [a,b] of rs||[])for(let d=a;d<=b;d=addDay(d,1))s.add(d);return s}
+async function loadCoverage(){
+  const t=Date.now(),[built,shared,market]=await Promise.all([getJSON('/dsm/data/history/coverage.json?t='+t),getJSON(STORE+'index.json?t='+t),getJSON(STORE+'market/index.json?t='+t)]);
+  // one entry per plant: stored in the app, plus what the Admin added to the shared library
+  const plants=new Map();
+  const key=(r,n)=>r+'|'+String(n).toLowerCase().replace(/[^a-z0-9]+/g,'');
+  for(const p of (built&&built.plants)||[])plants.set(key(p.region,p.plant),{region:p.region,plant:p.plant,dates:rangesToSet(p.ranges)});
+  for(const p of (shared&&shared.plants)||[]){const k=key(p.region,p.plant),d=rangesToSet(p.ranges||[[p.first,p.last]]);
+    const e=plants.get(k);if(e)d.forEach(x=>e.dates.add(x));else plants.set(k,{region:p.region,plant:p.plant,dates:d})}
+  for(const e of plants.values()){const a=[...e.dates].sort();e.first=a[0];e.last=a[a.length-1]}
+  COV={plants:[...plants.values()],market:(market&&market.kinds)||{},builtOk:!!built,at:new Date()};
+  COV.mk=Object.fromEntries(KINDS.map(([k])=>[k,rangesToSet((COV.market[k]||{}).ranges)]));
+}
+async function coverage(force){
+  if(!el('c_month').value)el('c_month').value=todayIST().slice(0,7);
+  if(force||!COV){el('c_note').textContent='Loading…';covLoading=covLoading||loadCoverage();try{await covLoading}finally{covLoading=null}}
+  el('c_note').textContent=COV.builtOk?'':'The stored RPC data list could not be read (open the DSM site once, then Refresh).';
+  const ym=el('c_month').value,[y,m]=ym.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),today=todayIST();
+  const days=Array.from({length:n},(_,i)=>ym+'-'+String(i+1).padStart(2,'0'));
+  const wd=d=>new Date(d+'T00:00:00Z').getUTCDay();
+  const head=h('tr',{},[h('th',{class:'r',text:''}),...days.map(d=>h('th',{class:wd(d)===0?'we':'',title:new Date(d+'T00:00:00Z').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'}),text:String(+d.slice(8))}))]);
+  const rows=[],miss=[];
+  for(const R of ['NRPC','WRPC','SRPC']){
+    const ps=COV.plants.filter(p=>p.region===R),lost=[];
+    rows.push(h('tr',{},[h('th',{class:'r',text:`${R} (${ps.length} plants)`}),...days.map(d=>{
+      if(d>today)return h('td',{class:'fut'});
+      const exp=ps.filter(p=>p.first<=d&&d<=p.last),have=exp.filter(p=>p.dates.has(d)).length;
+      if(!have){lost.push(d);return h('td',{class:'none',title:`${d}: no ${R} data uploaded`,text:'0'})}
+      const full=have===exp.length;
+      return h('td',{class:full?'full':'part',title:`${d}: ${have} of ${exp.length} plants${full?'':' (click to see which are missing)'}`,text:String(have),
+        onclick:full?null:()=>detail(R,d,exp.filter(p=>!p.dates.has(d)))})})]));
+    miss.push([R,lost]);
+  }
+  for(const [k,label] of KINDS){
+    const set=COV.mk[k],lost=[];
+    rows.push(h('tr',{},[h('th',{class:'r',text:label}),...days.map(d=>d>today?h('td',{class:'fut'}):set.has(d)?h('td',{class:'ok',title:d+': uploaded',text:'✓'}):(lost.push(d),h('td',{class:'none',title:d+': not uploaded',text:'–'})))]));
+    miss.push([label,lost]);
+  }
+  el('c_grid').replaceChildren(h('thead',{},head),h('tbody',{},rows));
+  el('c_detail').replaceChildren();
+  const fmt=ds=>{const r=[];for(const d of ds){const l=r[r.length-1];if(l&&addDay(l[1],1)===d)l[1]=d;else r.push([d,d])}return r.map(([a,b])=>a===b?+a.slice(8)+'':(+a.slice(8))+'–'+(+b.slice(8))).join(', ')};
+  const mon=new Date(ym+'-01T00:00:00Z').toLocaleDateString('en-IN',{month:'short',year:'numeric',timeZone:'UTC'});
+  el('c_miss').replaceChildren(...miss.map(([l,ds])=>h('p',{class:'miss'},[h('b',{text:l}),ds.length?h('span',{text:`${ds.length} day(s): ${fmt(ds)} ${mon}`,style:'color:#991b1b'}):h('span',{text:'nothing missing',style:'color:#166534'})])));
+  const last=R=>COV.plants.filter(p=>p.region===R).map(p=>p.last).filter(Boolean).sort().pop()||'–';
+  el('c_tot').replaceChildren(h('table',{class:'t'},[h('thead',{},h('tr',{},['Data','Latest date','Days with data','Details'].map(x=>h('th',{text:x})))),
+    h('tbody',{},[...['NRPC','WRPC','SRPC'].map(R=>{const ps=COV.plants.filter(p=>p.region===R),all=new Set();ps.forEach(p=>p.dates.forEach(d=>all.add(d)));
+      return h('tr',{},[h('td',{text:R}),h('td',{text:last(R),style:'white-space:nowrap'}),h('td',{text:num(all.size)}),h('td',{text:`${ps.length} plants`})])}),
+      ...KINDS.map(([k,l])=>{const i=COV.market[k];return h('tr',{},[h('td',{text:l}),h('td',{text:i&&i.last||'–',style:'white-space:nowrap'}),h('td',{text:num(i?i.days:0)}),h('td',{text:i?`${num(i.rows)} ${k==='tras'?'period(s)':'row(s)'} · updated ${ist(i.at)}`:'not uploaded yet'})])})])]));
+}
+function detail(R,d,list){
+  el('c_detail').replaceChildren(h('div',{class:'q'},[h('b',{text:`${R} · ${d}: ${list.length} plant(s) without data`}),
+    h('p',{class:'muted',text:'These plants have data before and after this date, but not on it.'}),
+    h('p',{class:'msg',text:list.map(p=>p.plant).sort().join('\n')})]));
+}
+el('c_month').onchange=()=>coverage();
+el('c_prev').onclick=()=>{const [y,m]=el('c_month').value.split('-').map(Number),d=new Date(Date.UTC(y,m-2,1));el('c_month').value=d.toISOString().slice(0,7);coverage()};
+el('c_next').onclick=()=>{const [y,m]=el('c_month').value.split('-').map(Number),d=new Date(Date.UTC(y,m,1));el('c_month').value=d.toISOString().slice(0,7);coverage()};
+el('r_go').onclick=async()=>{
+  const kind=el('r_kind').value,from=el('r_from').value||null,to=el('r_to').value||null,label=KINDS.find(k=>k[0]===kind)[1];
+  if(from&&to&&to<from)return msg('The To date is before the From date.',true);
+  if(!confirm(`Remove the shared ${label} data ${from||to?`from ${from||'the start'} to ${to||'the end'}`:'for ALL dates'}? Users will no longer see it.`))return;
+  try{msg('');const i=await post('/market-remove',{kind,from,to});msg(`${label}: removed. ${num(i.rows)} row(s) remain.`);await coverage(true)}catch(e){msg(e.message,true)}
+};
