@@ -788,11 +788,12 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 300px">Upload filled frequency file<input id="pc_ffile" type="file" accept=".xlsx,.xls,.csv"></label>
     <button type="button" class="alt" id="pc_fclr">Clear frequency</button></div>
   <p class="note" id="pc_fmsg" role="status" style="margin:6px 0 0"></p>
-  <p style="margin:14px 0 4px"><b>IEX prices: DAM, GDAM and RTM</b> <span class="note">Market clearing price (MCP) of each 15-minute block. Upload the Market Snapshot file downloaded from iexindia.com (Excel or CSV; several files at once is fine), or fill the template.</span></p>
-  <div class="tools"><label class="note">Market <select id="pc_imkt"><option value="dam">DAM (Day-Ahead)</option><option value="gdam">GDAM (Green Day-Ahead)</option><option value="rtm">RTM (Real-Time)</option></select></label>
+  <p style="margin:14px 0 4px"><b>IEX prices: DAM, GDAM and RTM</b> <span class="note">Market clearing price of each 15-minute block, uploaded by the Admin for every user.</span></p>
+  <p class="note admin-only" style="margin:0 0 4px"><b>Admin:</b> choose the market, then upload the day-wise IEX files (Delivery Date, Time Period, Price (Rs./MWh)); several files at once is fine. A file for a date already uploaded replaces that date's prices for that market.</p>
+  <div class="tools admin-only"><label class="note">Market <select id="pc_imkt"><option value="dam">DAM (Day-Ahead)</option><option value="gdam">GDAM (Green Day-Ahead)</option><option value="rtm">RTM (Real-Time)</option></select></label>
     <button type="button" class="alt" id="pc_itpl">Download IEX price template (Excel)</button>
     <label class="f" style="flex:0 1 300px">Upload IEX price files<input id="pc_ifile" type="file" accept=".xlsx,.xls,.csv" multiple></label>
-    <button type="button" class="alt" id="pc_iclr">Clear my IEX prices</button></div>
+    <button type="button" class="alt hide" id="pc_iclr">Clear my IEX prices</button></div>
   <p class="note" id="pc_imsg" role="status" style="margin:6px 0 0"></p>
   <div id="pc_ibox" class="hide" style="margin-top:8px">
     <div class="tools"><label class="note">Show prices on <input id="pc_idate" type="date"></label><span class="note" id="pc_iavg"></span></div>
@@ -4849,16 +4850,18 @@ drawList();
   // rows of an IEX Market Snapshot (or the template) -> {market, rows:[[date, block, price, volume]]}
   function readIex(rows,fileName,pick){
     const txt=(rows.slice(0,8).flat().join(" ")+" "+fileName).toLowerCase();
-    const market=/green|gdam|g-dam/.test(txt)?"gdam":/real[\s-]*time|\brtm\b/.test(txt)?"rtm":/day[\s-]*ahead|\bdam\b/.test(txt)?"dam":pick;
-    const hi=rows.findIndex(r=>r.some(c=>/time\s*block|^block/i.test(String(c).trim()))&&r.some(c=>/mcp|price/i.test(String(c))));
-    if(hi<0)throw new Error("no header row with Time Block and MCP (Rs/MWh) was found");
+    const w=t=>new RegExp("(^|[^a-z])"+t+"([^a-z]|$)").test(txt);
+    const market=/green/.test(txt)||w("gdam")||w("g-dam")?"gdam":/real[\s-]*time/.test(txt)||w("rtm")?"rtm":/day[\s-]*ahead/.test(txt)||w("dam")?"dam":pick;
+    const TB=/time\s*(block|period|slot)|^block|^period/i;
+    const hi=rows.findIndex(r=>r.some(c=>TB.test(String(c).trim()))&&r.some(c=>/mcp|price/i.test(String(c))));
+    if(hi<0)throw new Error("no header row with Time Period (or Time Block) and Price (Rs./MWh) was found");
     const h=rows[hi].map(c=>String(c).trim().toLowerCase());
-    const iD=h.findIndex(c=>/^date|delivery date/.test(c)),iB=h.findIndex(c=>/time\s*block|^block/.test(c));
+    const iD=h.findIndex(c=>/date/.test(c)),iB=h.findIndex(c=>TB.test(c));
     let iP=h.findIndex(c=>/\bmcp\b/.test(c)&&!/weighted|solar|hydro|non/.test(c));if(iP<0)iP=h.findIndex(c=>/mcp|price/.test(c));
-    let iV=h.findIndex(c=>/\bmcv\b/.test(c)&&!/solar|hydro|non/.test(c));if(iV<0)iV=h.findIndex(c=>/cleared volume|scheduled volume/.test(c));
+    let iV=h.findIndex(c=>/\bmcv\b/.test(c)&&!/solar|hydro|non/.test(c));if(iV<0)iV=h.findIndex(c=>/cleared volume|scheduled volume|cleared buy/.test(c));
     const out=[];let date="",bad=0;
     for(const r of rows.slice(hi+1)){
-      if(iD>=0&&String(r[iD]).trim()){const d=KD.parseDate(r[iD]);if(d)date=d}
+      if(iD>=0&&String(r[iD]).trim()){const d=KD.parseDate(String(r[iD]).trim().replace(/[ T]\d{1,2}:\d{2}(:\d{2})?$/,""));if(d)date=d}
       const bs=String(r[iB]).trim();let b=NaN;
       const tm=bs.match(/^(\d{1,2}):(\d{2})/);if(tm)b=(+tm[1]*60+ +tm[2])/15+1;else if(/^\d+$/.test(bs))b=+bs;
       const pv=parseFloat(String(r[iP]).replace(/,/g,""));
@@ -4881,9 +4884,9 @@ drawList();
     }
     if(!Object.keys(got).length)return msg("pc_imsg","Could not read the IEX file(s). "+notes.join("; "),true);
     try{
-      if(await sharing()){for(const m of Object.keys(got))await shareUp("iex_"+m,got[m],"pc_imsg");msg("pc_imsg","Saved to the shared data for every user. "+notes.join("; "))}
-      else{for(const m of Object.keys(got)){const d=new Set(got[m].map(r=>r[0]));S.ownIex[m]=(S.ownIex[m]||[]).filter(r=>!d.has(r[0])).concat(got[m])}
-        await put("iex",S.ownIex);combine();msg("pc_imsg","Saved in this browser. "+notes.join("; "))}
+      if(!(window.READMIN&&await READMIN))return msg("pc_imsg","Only the Admin can upload IEX prices.",true);
+      for(const m of Object.keys(got))await shareUp("iex_"+m,got[m],"pc_imsg");
+      msg("pc_imsg","Saved for every user (a date uploaded again replaces its old prices). "+notes.join("; "))
       const last=Object.values(got).flat().map(r=>r[0]).sort().pop();if(last){g("pc_idate").value=last;drawIex()}
     }catch(x){msg("pc_imsg","Could not save: "+x.message,true)}
   };
