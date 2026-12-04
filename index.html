@@ -4347,11 +4347,13 @@ g("qc_sample").onclick=()=>{
 g("qc_go").onclick=()=>{try{compare()}catch(x){qmsg("The comparison failed: "+x.message,true)}};
 /* ---------- shared: statistics of one QCA from day rows {date, rows:[{s,a,v,p}]} ---------- */
 function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
-  const o={name,color,sched:0,act:0,pay:0,recv:0,loss:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[],errSum:0,errN:0,penDays:[]};
+  const o={name,color,sched:0,act:0,pay:0,recv:0,loss:0,rev:0,aval:0,u:Array(nb).fill(0),o:Array(nb).fill(0),none:0,night:0,payBand:Array(nb).fill(0),recBand:Array(nb).fill(0),days:[],errSum:0,errN:0,penDays:[]};
   for(const d of days){
     const out=dCompute(d.rows,ppa,avc,"slice",cfgOf(d.date)),sm=out.sum,pu=Array(nb).fill(0),po=Array(nb).fill(0);
     out.blocks.forEach(b=>{for(let j=0;j<nb;j++){if(b.dev<0&&b.db)pu[j]+=b.db[j]||0;else if(b.dev>0&&b.lb)po[j]+=b.lb[j]||0}});
     o.penDays.push({date:d.date,u:pu,o:po});
+    // revenue from the buyer: scheduled energy × PPA (₹/kWh) of each block
+    out.blocks.forEach(b=>{if(b.s>0)o.rev+=b.s*250*(b.price||0);o.aval+=(b.a||0)*250*(b.price||0)});
     o.sched+=sm.sched;o.act+=sm.act;o.pay+=sm.pay;o.recv+=sm.recv;o.loss+=sm.loss||0;
     out.blocks.forEach(b=>{const li=b.sl.reduce((m,x,j)=>Math.abs(x)>1e-9?j:m,-1);b.pb.forEach((x,j)=>o.payBand[j]+=x);b.rb.forEach((x,j)=>o.recBand[j]+=x);
       if(!(b.s>0)&&!(b.a>0)){o.night++;return}
@@ -4361,7 +4363,8 @@ function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
   }
   o.penU=Array.from({length:nb},(_,j)=>o.penDays.reduce((a,d)=>a+d.u[j],0));o.penO=Array.from({length:nb},(_,j)=>o.penDays.reduce((a,d)=>a+d.o[j],0));
   o.pen=o.penU.reduce((a,x)=>a+x,0)+o.penO.reduce((a,x)=>a+x,0);o.penPu=o.act>0?o.pen/(o.act*1000)*100:NaN;
-  o.net=o.pay-o.recv;o.pu=o.act>0?o.net/(o.act*1000)*100:NaN;o.bias=o.act>0?(o.sched-o.act)/o.act*100:0;
+  o.net=o.pay-o.recv;o.pu=o.act>0?o.net/(o.act*1000)*100:NaN;
+  o.nrev=o.rev-o.net;o.rpu=o.act>0?o.nrev/(o.act*1000):NaN;o.ppaAvg=o.sched>0?o.rev/(o.sched*1000):NaN;o.rateAct=o.act>0?o.aval/(o.act*1000):NaN;o.real=o.aval>0?o.nrev/o.aval*100:NaN;o.bias=o.act>0?(o.sched-o.act)/o.act*100:0;
   o.ut=o.u.reduce((a,b)=>a+b,0);o.ot=o.o.reduce((a,b)=>a+b,0);
   o.gen=o.ut+o.ot+o.none;o.in1=o.gen?(o.none+o.u[0]+o.o[0])/o.gen*100:0;o.err=o.errN?o.errSum/o.errN:NaN;
   const sh=o.ut+o.ot?o.ut/(o.ut+o.ot)*100:50;o.share=sh;
@@ -4370,7 +4373,8 @@ function qcaStats(name,color,days,cfgOf,ppa,avc,nb){
 }
 
 /* ---------- compare (own plant, uploaded schedules) ---------- */
-const LAST={qc:null,qp:null},FOCUS={qc:0,qp:0},SORT={qc:"pu",qp:"pu"};
+const LAST={qc:null,qp:null},FOCUS={qc:0,qp:0},SORT={qc:"pu",qp:"rpu"};
+const sortKeys=P=>Object.keys(SORTS).filter(k=>P==="qp"||k!=="rpu");
 function compare(){
   const act=actualMap();
   if(!act||!act.size)return qmsg("Choose the actual generation first (step 2).",true);
@@ -4438,9 +4442,9 @@ function whyList(L,o){
 
 /* ---------- render (P = "qc" own plant, "qp" published QCAs) ---------- */
 const fmtD=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
-const SORTS={pu:["Lowest ₹/unit",(a,b)=>a.pu-b.pu],err:["Lowest error",(a,b)=>(a.err||0)-(b.err||0)],in1:["Most blocks in Band 1",(a,b)=>b.in1-a.in1]};
+const SORTS={rpu:["Highest net revenue / unit",(a,b)=>b.rpu-a.rpu],pu:["Lowest ₹/unit",(a,b)=>a.pu-b.pu],err:["Lowest error",(a,b)=>(a.err||0)-(b.err||0)],in1:["Most blocks in Band 1",(a,b)=>b.in1-a.in1]};
 function sideRows(L,P){
-  return [...L.res].sort(SORTS[SORT[P]][1]).map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td><td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td><td>${isFinite(o.err)?o.err.toFixed(1)+"%":"–"}</td><td>${Math.round(o.in1)}%</td></tr>`).join("");
+  return [...L.res].sort(SORTS[SORT[P]][1]).map((o,i)=>`<tr><td class="qc-l"><b>${i+1}</b></td><td class="qc-l"><b><span class="qc-dot" style="background:${o.color}" aria-hidden="true"></span>${esc(o.name)}</b></td><td><b>${o.pu.toFixed(1)}</b></td><td>${lakh(o.net)}</td>${P==="qp"?`<td>${lakh(o.rev)}</td><td><b>${lakh(o.nrev)}</b></td><td><b>${isFinite(o.rpu)?o.rpu.toFixed(3):"–"}</b></td><td>${isFinite(o.rateAct)?o.rateAct.toFixed(3):"–"}</td><td><b>${isFinite(o.real)?o.real.toFixed(2)+"%":"–"}</b></td><td>${lakh(o.loss)}</td>`:""}<td>${lakh(o.pay)}</td><td>${lakh(o.recv)}</td><td>${n0(o.sched)}</td><td>${n0(o.act)}</td><td>${o.bias>=0?"+":""}${o.bias.toFixed(1)}%</td><td>${isFinite(o.err)?o.err.toFixed(1)+"%":"–"}</td><td>${Math.round(o.in1)}%</td></tr>`).join("");
 }
 /* penalty = DSM penalty (under-injection) + revenue loss (over-injection), by band */
 const PFOCUS={qc:0,qp:0};
@@ -4501,15 +4505,16 @@ function render(L,P){
       <div class="qc-big"><span class="qc-dot" style="background:${best.color}" aria-hidden="true"></span>${esc(best.name)} · ${best.net>=0?best.pu.toFixed(1)+" paise per unit":"net gain "+Math.abs(best.pu).toFixed(1)+" paise per unit"}</div>
       ${r.length>1?`<p style="margin:2px 0 6px;font-size:15px">${L.same?`${money(save)} less DSM than ${esc(worst.name)} for the same plant and the same generation`:`${(worst.pu-best.pu).toFixed(1)} paise per unit less than ${esc(worst.name)}`}, ${mainReason(L)}.</p>`:""}
       <p class="note" style="margin:0;font-size:13px">${esc(L.spv)} · ${L.dates[0]} to ${L.dates[L.dates.length-1]} (${L.dates.length} day(s), ${n0(L.kept)} ${L.same?"common blocks":"blocks"}) · ${esc(L.ruleTxt)}: ${limitsText(c)}${L.limitsChange?" (the limits change inside the period)":""}.</p></div>
+    ${P==="qp"&&r.length>1?(()=>{const t=[...r].sort((a,b)=>b.rpu-a.rpu),hi=t[0],lo=t[t.length-1];return `<div style="grid-column:1/-1;padding:10px 12px;border:1px solid #9fd4b8;background:#effaf4;border-radius:10px"><span class="note">Highest net revenue per unit (revenue − net DSM paid to RPC)</span><div style="font-size:18px;font-weight:700"><span class="qc-dot" style="background:${hi.color}" aria-hidden="true"></span>${esc(hi.name)} · ₹ ${hi.rpu.toFixed(3)} per unit</div><span class="note">${t.map(o=>`${esc(o.name)} ₹ ${o.rpu.toFixed(3)}/unit (net revenue ${money(o.nrev)})`).join(" · ")}. ${esc(hi.name)} earned ${((hi.rpu-lo.rpu)*100).toFixed(2)} paise per unit more than ${esc(lo.name)}; their average contract rates are ${t.map(o=>`₹ ${o.rateAct.toFixed(3)}`).join(" and ")}, and they kept ${t.map(o=>`${o.real.toFixed(2)}%`).join(" and ")} of their contract value.</span></div>`})():""}
     ${r.length>1?`<div class="qc-save"><span class="note">Saving from QCA (${esc(worst.name)})</span><b>${money(save)}</b><span class="note">${fmtD(L.dates[0])} to ${fmtD(L.dates[L.dates.length-1])} · ${L.dates.length} day(s) · at ${esc(L.same?L.spv:(best.ps||best.name+"'s plants"))}</span></div>`:""}
   </div></div>
 
   <div class="card"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:17px">Side-by-side</h2>
-    <div class="tools" style="margin:0" role="group" aria-label="Sort the table">${Object.entries(SORTS).map(([k,v])=>`<button type="button" class="alt qc-pill qc-sort" data-k="${k}" aria-pressed="${SORT[P]===k}">${esc(v[0])}</button>`).join("")}</div></div>
-  <div class="scroll" style="max-height:none"><table><thead><tr><th>Rank</th><th class="qc-l">QCA</th><th>DSM cost<br><span class="note">paise / unit</span></th><th>Net DSM<br><span class="note">₹ lakh</span></th><th>Payable<br><span class="note">₹ lakh</span></th><th>Receivable<br><span class="note">₹ lakh</span></th><th>Schedule<br><span class="note">MWh</span></th><th>Actual<br><span class="note">MWh</span></th><th>Bias<br><span class="note">sched vs actual</span></th><th>Error<br><span class="note">avg % of AvC</span></th><th>Blocks<br><span class="note">≤ ${c.limits[0]}% of AvC</span></th></tr></thead><tbody class="qc-side-rows">
+    <div class="tools" style="margin:0" role="group" aria-label="Sort the table">${sortKeys(P).map(k=>[k,SORTS[k]]).map(([k,v])=>`<button type="button" class="alt qc-pill qc-sort" data-k="${k}" aria-pressed="${SORT[P]===k}">${esc(v[0])}</button>`).join("")}</div></div>
+  <div class="scroll" style="max-height:none"><table><thead><tr><th>Rank</th><th class="qc-l">QCA</th><th>DSM cost<br><span class="note">paise / unit</span></th><th>Net DSM${P==="qp"?" paid to RPC":""}<br><span class="note">₹ lakh</span></th>${P==="qp"?`<th>Revenue<br><span class="note">schedule × PPA, ₹ lakh</span></th><th>Net revenue<br><span class="note">₹ lakh</span></th><th>Net revenue<br><span class="note">₹ / unit</span></th><th>Contract rate<br><span class="note">avg ₹ / unit</span></th><th>Realisation<br><span class="note">% of contract value</span></th><th>Revenue loss<br><span class="note">₹ lakh (in receivable)</span></th>`:""}<th>Payable<br><span class="note">₹ lakh</span></th><th>Receivable<br><span class="note">₹ lakh</span></th><th>Schedule<br><span class="note">MWh</span></th><th>Actual<br><span class="note">MWh</span></th><th>Bias<br><span class="note">sched vs actual</span></th><th>Error<br><span class="note">avg % of AvC</span></th><th>Blocks<br><span class="note">≤ ${c.limits[0]}% of AvC</span></th></tr></thead><tbody class="qc-side-rows">
   ${sideRows(L,P)}
   </tbody></table></div>
-  <p class="note" style="margin:8px 0 0">DSM cost per unit = net DSM (payable incl. DSM penalty − receivable) ÷ actual generation; a negative value is a net gain. Bias above 0 means the QCA scheduled more energy than the plant generated. Error is the average deviation of the generating blocks.</p></div>
+  <p class="note" style="margin:8px 0 0">DSM cost per unit = net DSM (payable incl. DSM penalty − receivable) ÷ actual generation; a negative value is a net gain.${P==="qp"?` <b>Net DSM paid to RPC</b> = payable − receivable. <b>Revenue</b> = scheduled energy × PPA rate (the buyer pays on the schedule). <b>Net revenue</b> = revenue − net DSM paid to RPC; <b>per unit</b> = net revenue ÷ actual generation (₹/kWh). Revenue loss on over-injection is already inside the receivable (paid at the reduced rate), so it is shown for information and not subtracted again. <b>Contract rate</b> = NRPC's rate for each block, averaged over the energy generated; plants with lower tariffs earn less per unit whoever schedules them. <b>Realisation</b> = net revenue ÷ (actual generation × contract rate): 100% means scheduling cost nothing beyond the normal settlement, so this is the fair measure of the QCA.`:""} Bias above 0 means the QCA scheduled more energy than the plant generated. Error is the average deviation of the generating blocks.</p></div>
 
   <div class="card"><h2 style="margin:0 0 6px;font-size:17px">DSM cost per unit</h2>
   ${r.map(o=>`<div class="qc-pu" role="img" aria-label="${esc(o.name)}: ${o.pu.toFixed(1)} paise per unit"><b title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.name)}</b><div class="qc-trk"><div style="width:${Math.max(o.pu/maxPu*100,0).toFixed(1)}%;background:${o.color}"></div></div><span style="text-align:right">${o.pu.toFixed(1)} p${o.pu<0?" (gain)":""}</span></div>`).join("")}</div>
@@ -4560,8 +4565,9 @@ function render(L,P){
 const plain=h=>{const d=document.createElement("div");d.innerHTML=h;return d.textContent};
 function dlXL(P){
   const L=LAST[P];if(!L)return;const r=L.res,nb=L.cfg.limits.length+1;
-  const sum=[["Rank","QCA","DSM cost (paise/unit)","Net DSM (₹)","Payable incl. DSM penalty (₹)","Receivable (₹)","Revenue loss (₹)","Schedule (MWh)","Actual (MWh)","Bias (%)","Average error (% of AvC)",`Blocks within ${L.cfg.limits[0]}% of AvC (%)`,"Tendency"]]
-    .concat(r.map((o,i)=>[i+1,o.name,+o.pu.toFixed(2),+o.net.toFixed(2),+o.pay.toFixed(2),+o.recv.toFixed(2),+o.loss.toFixed(2),+o.sched.toFixed(3),+o.act.toFixed(3),+o.bias.toFixed(2),isFinite(o.err)?+o.err.toFixed(2):"",+o.in1.toFixed(1),tendWord[o.tend]]));
+  const qp=P==="qp";
+  const sum=[["Rank","QCA","DSM cost (paise/unit)",qp?"Net DSM paid to RPC (₹)":"Net DSM (₹)",...(qp?["Revenue: schedule × PPA (₹)","Net revenue (₹)","Net revenue (₹/unit)","Contract rate avg (₹/unit)","Realisation (% of contract value)"]:[]),"Payable incl. DSM penalty (₹)","Receivable (₹)","Revenue loss (₹)","Schedule (MWh)","Actual (MWh)","Bias (%)","Average error (% of AvC)",`Blocks within ${L.cfg.limits[0]}% of AvC (%)`,"Tendency"]]
+    .concat(r.map((o,i)=>[i+1,o.name,+o.pu.toFixed(2),+o.net.toFixed(2),...(qp?[+o.rev.toFixed(2),+o.nrev.toFixed(2),isFinite(o.rpu)?+o.rpu.toFixed(4):"",isFinite(o.rateAct)?+o.rateAct.toFixed(4):"",isFinite(o.real)?+o.real.toFixed(2):""]:[]),+o.pay.toFixed(2),+o.recv.toFixed(2),+o.loss.toFixed(2),+o.sched.toFixed(3),+o.act.toFixed(3),+o.bias.toFixed(2),isFinite(o.err)?+o.err.toFixed(2):"",+o.in1.toFixed(1),tendWord[o.tend]]));
   const hb=Array.from({length:nb},(_,j)=>"Band "+(j+1));
   const bands=[["QCA",...hb.map(x=>"Under "+x),"Under total",...hb.map(x=>"Over "+x),"Over total","No deviation","Night / no generation"]].concat(r.map(o=>[o.name,...o.u,o.ut,...o.o,o.ot,o.none,o.night]));
   const daily=[["Date",...r.map(o=>o.name+" net DSM (₹)")]].concat(L.dates.map(d=>[d,...r.map(o=>{const x=o.days.find(y=>y.date===d);return x?+x.net.toFixed(2):""})]));
