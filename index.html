@@ -5397,6 +5397,9 @@ drawList();
     let b=cache.get(p.key);if(!b){const res=await REHIST.load(p.key);b=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");cache.set(p.key,b)}
     const days=b.days.filter(d=>(!f||d.date>=f)&&(!t||d.date<=t));
     if(!days.length)throw new Error(`no data on these dates (it has ${p.first} to ${p.last})`);
+    // automatic rule: decided on the 4 weeks around the dates (one day alone often fits several rules equally)
+    if(pick==="auto"){const d0=new Date(Date.parse(days[0].date)-14*864e5).toISOString().slice(0,10),d1=new Date(Date.parse(days[days.length-1].date)+14*864e5).toISOString().slice(0,10);
+      const wide=b.days.filter(d=>d.date>=d0&&d.date<=d1);if(wide.length>days.length){try{pick=one(p,wide,"auto").rule}catch(e){}}}
     return {p,from:days[0].date,to:days[days.length-1].date,T:one(p,days,pick)};
   };
   g("mp_go").onclick=async()=>{
@@ -5610,10 +5613,15 @@ drawList();
     const n=norm(q),list=plants().filter(filter||(()=>true));
     const full=list.filter(p=>norm(p.plant).length>=5&&n.includes(norm(p.plant))).sort((a,b)=>norm(b.plant).length-norm(a.plant).length);
     if(full.length)return [full[0]];
-    const stop=new Set("net dsm penalty of for the and from to what is was how much which best qca plant plants data available show me give revenue realisation realization in at on between last week month days day per unit price iex dam gdam rtm missing dates date latest list find search compare lowest highest my with please".split(" "));
-    const words=q.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!stop.has(w)&&!/^\d+$/.test(w)&&!MON[w]);
+    const stop=new Set("net dsm penalty of for the and from to what is was how much which best qca plant plants data available show me give tell revenue realisation realization in at on between last week month days day per unit price iex dam gdam rtm missing dates date this that these latest list find search compare lowest highest my with please kya hai ka ki ke".split(" "));
+    // common short forms in plant names
+    const ALIAS=[[/^ftg(\d*)$/,"fatehgarh$1"],[/^kps(\d*)$/,"khavdaps$1"],[/^bkn(\d*)$/,"bikaner$1"],[/^bdl(\d*)$/,"bhadla$1"],[/^bhd(\d*)$/,"bhadla$1"]];
+    const words=q.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!stop.has(w)&&!/^\d+$/.test(w)&&!MON[w])
+      .map(w=>{for(const [re,to] of ALIAS)if(re.test(w))return w.replace(re,to);return w});
     if(!words.length)return [];
-    const sc=list.map(p=>{const pn=norm(p.plant);let s=0;words.forEach(w=>{if(pn.includes(w))s+=w.length>=5?2:1});return {p,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+    // each word scores by how much of it is found in the plant name (a word may lose a letter or two at the end, e.g. AREH5l → AREH5)
+    const part=(pn,w)=>{for(let k=w.length;k>=Math.min(4,w.length);k--)if(pn.includes(w.slice(0,k)))return k===w.length?k+1:k;return 0};
+    const sc=list.map(p=>{const pn=norm(p.plant);let s=0;words.forEach(w=>{s+=part(pn,w)});return {p,s}}).filter(x=>x.s>=4).sort((a,b)=>b.s-a.s||a.p.plant.length-b.p.plant.length);
     if(!sc.length)return [];
     return sc.filter(x=>x.s===sc[0].s).map(x=>x.p).slice(0,8);
   }
@@ -5649,7 +5657,9 @@ drawList();
         <tr><td>Schedule / actual</td><td>${inr(T.sch)} / ${inr(T.act)} MWh</td></tr>
         <tr><td>AvC</td><td>${inr(T.avc,1)} MW</td></tr></table>
         <div class="note" style="margin-top:4px">DSM method: ${esc(ruleName(T.rule))} (the rule that matches the RPC's published charges).${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to);
-    }catch(x){w.innerHTML=`Could not work out ${esc(p.plant)}: ${esc(x.message)}.`}
+    }catch(x){
+      if(/no data on these dates/.test(x.message))w.innerHTML=`<b>${esc(p.plant)}</b> (${p.region}) has no published data for ${fmtD(r.from)}${r.from!==r.to?" to "+fmtD(r.to):""} yet: its data runs from ${fmtD(p.first)} to <b>${fmtD(p.last)}</b>. ${r.from>p.last?`The ${p.region} account for that week has not been added to the library yet.`:""}`+actsFor(p,p.last>r.to?r.from:addDay(p.last,-6),p.last).replace("Open full RCA","Open latest week's RCA");
+      else w.innerHTML=`Could not work out ${esc(p.plant)}: ${esc(x.message)}.`}
   }
   async function bestQca(q,d){
     let list=plants().filter(p=>/qca/i.test(p.plant)&&!/\bbess\b/i.test(p.plant));
