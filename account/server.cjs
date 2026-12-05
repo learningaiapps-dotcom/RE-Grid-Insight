@@ -58,6 +58,29 @@ async function marketIndex(token,change){
 const isDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d));
 const minDay=m=>new Date(m*6e4).toISOString().slice(0,10);
 function trasDays(list){const s=new Set();for(const o of list){for(let m=Math.floor(o.from/1440)*1440;m<o.to;m+=1440)s.add(minDay(m))}return [...s].sort()}
+// ---- RPC websites: list the weekly DSM files and download them for the Admin (the browser cannot read these sites itself) ----
+const RPC_SRC={WRPC:{host:'www.wrpc.gov.in',pages:{2026:342,2025:1105}}};
+const UA={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36','Accept':'*/*'};
+const strip=h=>h.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+const dmy=t=>{const m=t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);if(!m)return null;const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')};
+async function rpcList(region,year){
+  const src=RPC_SRC[region];if(!src)throw new Error('Unknown region.');
+  const id=src.pages[year];if(!id)throw new Error('No page known for '+year+'.');
+  const r=await fetch(`https://${src.host}/api/TopMenu/${id}`,{headers:UA,signal:AbortSignal.timeout(30000)});
+  if(!r.ok)throw new Error(`${region} website answered ${r.status}.`);
+  const html=String((await r.json()).html||''),out=[];
+  for(const tr of html.split(/<tr[\s>]/i).slice(1)){
+    const links=[...tr.matchAll(/<a[^>]*href\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(m=>({href:m[1].trim(),text:strip(m[2])}));
+    const zip=links.find(l=>/\.zip(\?|$)/i.test(l.href));if(!zip)continue;
+    const cells=[...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>strip(m[1]));
+    const title=(cells[0]||links[0].text||'').replace(/\(\s*PDF[^)]*\)/i,'').trim();
+    const d=title.match(/(\d{1,2}\.\d{1,2}\.\d{2,4})\s*(?:to|-|–)\s*(\d{1,2}\.\d{1,2}\.\d{2,4})/i);
+    const from=d&&dmy(d[1]),to=d&&dmy(d[2]);
+    const special=/\bof\s+[A-Z0-9_]{4,}\b/.test(title)&&!/\bweek\b/i.test(title.split(' of ')[0]);
+    out.push({title,from,to,url:new URL(zip.href,`https://${src.host}/`).href,revised:/revis|rev-\d/i.test(title),special});
+  }
+  return out;
+}
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.csv':'text/csv','.png':'image/png'};
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'https://localhost'),p=url.pathname;
@@ -297,6 +320,20 @@ http.createServer(async(req,res)=>{
         api('/rest/v1/regrid_operator_sheets?select=plant,label&order=updated_at.desc'+owner,token)
       ]);
       return json({approvals,plants});
+    }
+    if(p==='/rpc-list'||p==='/rpc-file'){
+      if(!await api('/rest/v1/rpc/regrid_admin',token,'POST',{})){res.writeHead(403);return res.end('Administrator required.')}
+      try{
+        if(p==='/rpc-list'){const y=+url.searchParams.get('year')||new Date().getFullYear();return json({region:url.searchParams.get('region'),year:y,files:await rpcList(url.searchParams.get('region'),y)})}
+        const u=new URL(url.searchParams.get('url')||'');
+        if(u.protocol!=='https:'||!Object.values(RPC_SRC).some(s=>s.host===u.hostname)||!/^\/allfile\/[^/]+\.zip$/i.test(decodeURIComponent(u.pathname))){res.writeHead(400);return res.end('Only ZIP files from the RPC websites can be fetched.')}
+        const r=await fetch(u.href,{headers:UA,signal:AbortSignal.timeout(120000)});
+        if(!r.ok){res.writeHead(502);return res.end(`The RPC website answered ${r.status} for this file.`)}
+        const buf=Buffer.from(await r.arrayBuffer());
+        if(buf.length>60e6){res.writeHead(413);return res.end('The file is larger than 60 MB.')}
+        if(buf[0]!==0x50||buf[1]!==0x4b){res.writeHead(502);return res.end('The RPC website did not send a ZIP file.')}
+        res.writeHead(200,{'Content-Type':'application/zip','Content-Length':buf.length,'Cache-Control':'no-store'});return res.end(buf);
+      }catch(e){res.writeHead(502);return res.end(e.name==='TimeoutError'?'The RPC website did not answer in time.':e.message==='fetch failed'?'Could not reach the RPC website from the server ('+((e.cause&&e.cause.code)||'network error')+').':e.message)}
     }
     if(p==='/my-plants')return json({plants:(await api('/rest/v1/regrid_my_plants?select=plants&user_id=eq.'+user.id,token))[0]?.plants||[]});
     if(p==='/my-queries')return json(await api('/rest/v1/regrid_queries?select=id,subject,message,status,reply,created_at,replied_at&order=created_at.desc&limit=50&user_id=eq.'+user.id,token));

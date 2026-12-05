@@ -512,6 +512,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_clear">Remove my added data for the selected plant</button><span class="note" id="h_amsg" role="status"></span></div>
   </details>
   <details class="admin-only" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><summary><b>Admin: add data to the shared library (for every user)</b></summary>
+    <p class="note" style="margin:8px 0"><button type="button" class="alt" id="rf_open">Fetch weekly files from the WRPC website</button> opens DSM calculation → RPC file upload &amp; extract → WRPC, where the weeks on wrpc.gov.in are listed and can be added in one go.</p>
     <p style="margin:6px 0">Upload the ZIP from <b>All plants at once</b> (or plant CSV files) in DSM calculation → QCA DSM engine → RPC file upload &amp; extract. For every date in a file, its rows replace the shared rows of that date; other dates are kept. A plant that is not in the list yet is added. Every user sees the data within about a minute.</p>
     <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_sfile" type="file" accept=".csv,.zip" multiple></label></div>
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_sclear">Remove the shared added data for the selected plant</button><progress id="h_sprog" class="hide" style="width:200px"></progress><span class="note" id="h_smsg" role="status"></span></div>
@@ -566,6 +567,13 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <p class="note" style="margin:4px 0 8px">Pick all the weekly ZIP files (or CSV files) for a period (for example 2 months) together. Every plant is extracted and joined across the weeks, and you get one ZIP: one CSV per plant plus a summary CSV of checks. Overlapping weeks are not counted twice. If it is slow on your computer, do one or two months at a time.</p>
   <div class="row"><label class="f" style="flex:2 1 320px">Weekly ZIP files (or CSV files)<input id="wa_file" type="file" accept=".zip,.csv" multiple></label></div>
   <div class="tools" style="margin-top:10px"><button id="wa_go">Extract all plants (ZIP of CSV files)</button><progress id="wa_prog" class="hide" style="width:220px"></progress><span id="wa_msg" class="note" role="status"></span></div>
+  <div id="rf_panel" style="margin-top:12px;padding:10px 12px;border:1px solid #9fd4b8;background:#effaf4;border-radius:10px">
+    <b>Fetch weekly files straight from the WRPC website</b>
+    <p class="note" style="margin:4px 0 8px">Lists the weekly "All Member Blockwise Data" ZIP files on wrpc.gov.in (DSM/UI Account). Only the newest revision of each week is shown, and weeks already in the library are marked. Tick the weeks you want: the app downloads them, extracts every plant and saves them to the shared library. A revised week replaces the older data of those dates.</p>
+    <div class="tools"><label class="note">Year <select id="rf_year"><option>2026</option><option>2025</option></select></label><button type="button" class="alt" id="rf_list">List WRPC weekly files</button><span class="note" id="rf_msg" role="status"></span></div>
+    <div id="rf_box" style="max-height:340px;overflow:auto;margin-top:8px"></div>
+    <div class="tools hide" id="rf_act" style="margin-top:8px"><button type="button" class="alt" id="rf_new">Tick the weeks not in the library</button><button type="button" id="rf_go">Fetch ticked weeks, extract and save</button><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rf_auto" checked> Save to the shared library when extracted</label><progress id="rf_prog" class="hide" style="width:180px"></progress></div>
+  </div>
   <div class="tools hide" id="wa_shbox" style="margin-top:8px"><button id="wa_share">Save these plants to the shared library</button><progress id="wa_shprog" class="hide" style="width:200px"></progress><span id="wa_shmsg" class="note" role="status"></span></div>
   <div id="wa_sum"></div>
 </div>
@@ -3434,10 +3442,10 @@ async function run(region){
     U.prog(0,100,"Building the ZIP file…");await tick();
     const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}},m=>{const el=g(p+"_prog");el.max=100;el.value=m.percent});
     const name=`${region}_all_plants_${first||"no-data"}_to_${last||"no-data"}.zip`;
-    save(blob,name);U.done();
+    const skipDl=p==='wa'&&window.RF_NODL;window.RF_NODL=false;if(!skipDl)save(blob,name);U.done();
     if(items.length&&await (window.READMIN||Promise.resolve(false))){SHARE[p]=items;g(p+"_shbox").classList.remove("hide");g(p+"_share").textContent=`Save these ${nf(items.length)} plants to the shared library (for every user)`}
     const ok=sum.filter(r=>r[6]==="OK").length,wn=sum.filter(r=>r[6]==="Warning").length,er=sum.filter(r=>r[6]==="Error").length,recs=sum.reduce((a,r)=>a+r[4],0);
-    U.msg(`Done in ${Math.round((Date.now()-t0)/1000)} s. ${nf(sum.length)} plant(s), ${nf(recs)} records, ${first} to ${last}. Downloaded ${name} (${(blob.size/1048576).toFixed(1)} MB).`);
+    U.msg(`Done in ${Math.round((Date.now()-t0)/1000)} s. ${nf(sum.length)} plant(s), ${nf(recs)} records, ${first} to ${last}.${skipDl?"":` Downloaded ${name} (${(blob.size/1048576).toFixed(1)} MB).`}`);
     const bad=sum.filter(r=>r[6]!=="OK");
     g(p+"_sum").innerHTML=`<p style="margin:10px 0 6px"><b>${nf(ok)} OK</b> · <span class="sevw">${nf(wn)} with warnings</span> · <span class="err">${nf(er)} with errors</span>${skipped.length?` · ${nf(skipped.length)} non-plant file(s) skipped`:""}. Full details are in <b>${region}_all_plants_summary.csv</b> inside the ZIP.</p>`+
       (bad.length?`<div class="scroll" style="max-height:320px"><table><thead><tr><th style="text-align:left">Plant</th><th>Records</th><th>Missing blocks</th><th style="text-align:left">Status</th><th style="text-align:left">Checks</th></tr></thead><tbody>${bad.slice(0,200).map(r=>`<tr><td style="text-align:left">${esc3(r[0])}</td><td>${nf(r[4])}</td><td>${nf(r[5])}</td><td style="text-align:left" class="${r[6]==="Error"?"err":"sevw"}">${r[6]}</td><td style="text-align:left;white-space:normal;min-width:360px">${esc3(r[7]).slice(0,400)}</td></tr>`).join("")}</tbody></table></div>`:"");
@@ -5429,6 +5437,76 @@ drawList();
   const boot=()=>start().then(()=>{if(keys.length&&!new URLSearchParams(location.search).get("task")&&g("t5")&&g("t5").classList.contains("on")&&!document.body.dataset.touched)g("t12").click()});
   document.addEventListener("click",e=>{if(e.isTrusted)document.body.dataset.touched="1"},true);
   if(document.readyState==="complete")setTimeout(boot,0);else window.addEventListener("load",()=>setTimeout(boot,0));
+})();
+</script>
+<script id="kd-rpcfetch">
+// ===== Admin: fetch weekly RPC files from the RPC website (through the portal server) and extract + save them =====
+(function(){
+  const g=id=>document.getElementById(id);if(!g("rf_list"))return;
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const msg=(t,bad)=>{g("rf_msg").textContent=t;g("rf_msg").className="note"+(bad?" err":"")};
+  const addDay=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+  let FILES=[];
+  // dates that already have WRPC data: stored data + the shared library
+  async function haveDates(){
+    const set=new Set(),put=rs=>(rs||[]).forEach(([a,b])=>{for(let d=a;d<=b;d=addDay(d,1))set.add(d)});
+    try{const c=await fetch("data/history/coverage.json",{cache:"no-store"}).then(r=>r.ok?r.json():null);(c&&c.plants||[]).filter(p=>p.region==="WRPC").forEach(p=>put(p.ranges))}catch(e){}
+    try{const sh=await fetch("https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/index.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null);
+      (sh&&sh.plants||[]).filter(p=>p.region==="WRPC").forEach(p=>put(p.ranges||[[p.first,p.last]]))}catch(e){}
+    return set;
+  }
+  g("rf_list").onclick=async()=>{
+    msg("Reading the WRPC website…");g("rf_box").innerHTML="";g("rf_act").classList.add("hide");
+    try{
+      const r=await fetch(`/rpc-list?region=WRPC&year=${g("rf_year").value}`,{credentials:"same-origin"});
+      if(!r.ok)throw new Error(r.status===404?"this works only on re-grid-dsm.in, signed in as the Admin":(await r.text()).slice(0,300)||"HTTP "+r.status);
+      const j=await r.json(),have=await haveDates(),seen=new Set(),weeks=[],other=[];
+      for(const f of j.files){
+        const span=f.from&&f.to?Math.round((Date.parse(f.to)-Date.parse(f.from))/864e5):-1;
+        if(!f.special&&span===6){const k=f.from+"|"+f.to;if(seen.has(k))continue;seen.add(k);weeks.push(f)}else other.push(f);
+      }
+      weeks.sort((a,b)=>b.from.localeCompare(a.from));
+      weeks.forEach(f=>{let n=0;for(let d=f.from;d<=f.to;d=addDay(d,1))if(have.has(d))n++;f.have=n});
+      FILES=weeks.concat(other);
+      const row=(f,i)=>`<tr><td><input type="checkbox" data-i="${i}" aria-label="${esc(f.title)}"></td><td style="white-space:nowrap">${f.from&&f.to?`${f.from} to ${f.to}`:"–"}</td><td>${f.have===7?'<span style="color:#15803d;font-weight:600">in the library</span>':f.have>0?`<span style="color:#b45309;font-weight:600">${f.have} of 7 days in the library</span>`:f.have===0?'<span style="color:#b91c1c;font-weight:600">missing</span>':'<span class="note">special revision</span>'}</td><td class="note">${esc(f.title)}${f.revised?" · <b>revised</b>":""}</td></tr>`;
+      g("rf_box").innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th></th><th style="text-align:left">Week</th><th style="text-align:left">Status</th><th style="text-align:left">On the WRPC website</th></tr></thead><tbody>${weeks.map((f,i)=>row(f,i)).join("")}${other.length?`<tr><td colspan="4" class="note" style="padding-top:8px"><b>Special revisions</b> (one plant, or several weeks together): tick only if you need them.</td></tr>`+other.map((f,i)=>row(f,weeks.length+i)).join(""):""}</tbody></table>`;
+      g("rf_act").classList.remove("hide");
+      const miss=weeks.filter(f=>f.have<7).length;
+      msg(`${weeks.length} week(s) on the WRPC website for ${j.year}; ${miss} not fully in the library.`);
+    }catch(x){msg("Could not list the WRPC files: "+x.message,true)}
+  };
+  g("rf_new").onclick=()=>g("rf_box").querySelectorAll("input[data-i]").forEach(c=>{const f=FILES[+c.dataset.i];c.checked=!!f&&f.have!=null&&f.have<7&&!f.special});
+  g("rf_go").onclick=async()=>{
+    const pick=[...g("rf_box").querySelectorAll("input[data-i]:checked")].map(c=>FILES[+c.dataset.i]).filter(Boolean);
+    if(!pick.length)return msg("Tick one or more weeks first.",true);
+    const pr=g("rf_prog");pr.max=pick.length;pr.value=0;pr.classList.remove("hide");g("rf_go").disabled=true;
+    const files=[],bad=[];
+    for(const [i,f] of pick.entries()){
+      msg(`Downloading ${i+1} of ${pick.length}: ${f.from||""} to ${f.to||""}…`);pr.value=i;
+      try{const r=await fetch("/rpc-file?url="+encodeURIComponent(f.url),{credentials:"same-origin"});
+        if(!r.ok)throw new Error((await r.text()).slice(0,200)||"HTTP "+r.status);
+        const name=`WRPC_${f.from||"x"}_to_${f.to||"x"}${f.revised?"_rev":""}.zip`;
+        files.push(new File([await r.blob()],name,{type:"application/zip"}))}
+      catch(x){bad.push(`${f.from} to ${f.to}: ${x.message}`)}
+    }
+    pr.classList.add("hide");g("rf_go").disabled=false;
+    if(!files.length)return msg("No file could be downloaded. "+bad.join("; "),true);
+    // hand the files to "All plants at once (WRPC)" and run it
+    const dt=new DataTransfer();files.forEach(f=>dt.items.add(f));g("wa_file").files=dt.files;
+    msg(`${files.length} file(s) downloaded${bad.length?`; not downloaded: ${bad.join("; ")}`:""}. Extracting every plant…`,!!bad.length);
+    window.RF_NODL=true;
+    // when the extraction finishes: save to the shared library (if ticked) and show the result here
+    const box=g("wa_shbox"),wm=g("wa_msg"),sm=g("wa_shmsg"),done=t=>{msg(t,/not|could|error/i.test(t)&&!/Saved to the shared library: \d/.test(t))};
+    const watchSave=()=>{const o2=new MutationObserver(()=>{const t=sm.textContent;if(/Saved to the shared library|Nothing was saved|Not saved|only the Admin/i.test(t)){o2.disconnect();done(t+" Open Admin → Data uploaded and click Refresh to see the dates turn green.")}});o2.observe(sm,{childList:true,characterData:true,subtree:true});setTimeout(()=>o2.disconnect(),60*60e3)};
+    const ob=new MutationObserver(()=>{
+      if(!box.classList.contains("hide")){ob.disconnect();
+        if(g("rf_auto").checked){msg("Extracted. Saving the plants to the shared library…");watchSave();g("wa_share").click()}
+        else msg("Extracted. Click “Save these plants to the shared library” below to add them.")}});
+    ob.observe(box,{attributes:true,attributeFilter:["class"]});setTimeout(()=>ob.disconnect(),30*60e3);
+    const ow=new MutationObserver(()=>{if(g("wa_msg").className==="err"){ow.disconnect();ob.disconnect();msg("Extraction failed: "+g("wa_msg").textContent,true)}});ow.observe(wm,{attributes:true,childList:true,subtree:true});setTimeout(()=>ow.disconnect(),30*60e3);
+    g("wa_go").click();
+  };
+  if(g("rf_open"))g("rf_open").onclick=()=>{g("t5").click();g("d_t5")&&g("d_t5").click();g("k_t2")&&g("k_t2").click();setTimeout(()=>g("rf_panel").scrollIntoView({behavior:"smooth",block:"center"}),200)};
 })();
 </script>
 <script id="kd-usage">
