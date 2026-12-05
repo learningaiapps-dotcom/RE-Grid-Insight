@@ -5391,6 +5391,14 @@ drawList();
     T.avc=T.avcN?T.avc/T.avcN:avc;T.pen=T.dsm+T.loss;T.perMW=T.avc>0?T.pen/T.avc/T.days:null;T.paise=T.act>0?T.pen/(T.act*1000)*100:null;T.rr=T.act>0?(T.rev-T.pay+T.recv)/(T.act*1000):null;T.rule=rule;
     return T;
   }
+  // shared with the Ask bot: one plant's DSM figures for chosen dates (same calculation as here)
+  window.MYPL.analyse=async(key,f,t,pick="auto")=>{
+    const p=all().find(x=>x.key===key);if(!p)throw new Error("plant not found");
+    let b=cache.get(p.key);if(!b){const res=await REHIST.load(p.key);b=KDBUILD.buildDays(res,KDBUILD.SRC[p.region].def,"sum");cache.set(p.key,b)}
+    const days=b.days.filter(d=>(!f||d.date>=f)&&(!t||d.date<=t));
+    if(!days.length)throw new Error(`no data on these dates (it has ${p.first} to ${p.last})`);
+    return {p,from:days[0].date,to:days[days.length-1].date,T:one(p,days,pick)};
+  };
   g("mp_go").onclick=async()=>{
     const f=g("mp_from").value,t=g("mp_to").value;if(f&&t&&t<f)return msg("mp_msg","The To date is before the From date.",true);
     const byKey=new Map(all().map(p=>[p.key,p])),ps=keys.map(k=>byKey.get(k)).filter(Boolean);
@@ -5527,6 +5535,222 @@ drawList();
   const openP=(tab,panel)=>{g("t5").click();g("d_t5")&&g("d_t5").click();g(tab)&&g(tab).click();setTimeout(()=>g(panel).scrollIntoView({behavior:"smooth",block:"center"}),200)};
   if(g("rf_open"))g("rf_open").onclick=()=>openP("k_t2","rf_panel");
   if(g("rn_open"))g("rn_open").onclick=()=>openP("k_t1","rn_panel");
+})();
+</script>
+<style id="kd-bot-css">
+#bot_btn{position:fixed;right:18px;bottom:18px;z-index:900;border:0;border-radius:999px;padding:12px 18px;background:#5b2a6e;color:#fff;font:600 15px/1 inherit;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+#bot_btn:hover{background:#4a2059}
+#bot_box{position:fixed;right:18px;bottom:76px;z-index:901;width:min(400px,calc(100vw - 24px));height:min(560px,calc(100vh - 110px));background:#fff;border:1px solid var(--line,#d6e2dc);border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}
+#bot_box.hide{display:none}
+#bot_box header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#5b2a6e;color:#fff}
+#bot_box header b{font-size:15px}#bot_box header button{background:none;border:0;color:#fff;font-size:20px;cursor:pointer;line-height:1}
+#bot_log{flex:1;overflow:auto;padding:10px 12px;font-size:13.5px;line-height:1.45;background:#f7faf8}
+.bm{margin:6px 0;max-width:92%;padding:8px 10px;border-radius:10px;white-space:normal}
+.bm.u{margin-left:auto;background:#5b2a6e;color:#fff;border-bottom-right-radius:3px}
+.bm.b{background:#fff;border:1px solid #dfe8e3;border-bottom-left-radius:3px}
+.bm table{border-collapse:collapse;margin-top:4px;font-size:12.5px}.bm td,.bm th{padding:2px 6px;border-bottom:1px solid #eef2f0;text-align:right;white-space:nowrap}.bm td:first-child,.bm th:first-child{text-align:left;white-space:normal}
+.bm .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#bot_log .bm .acts button,#bot_box #bot_chips button{font-weight:600;border:1px solid #c9b6d3;background:#f5eef8;color:#4a2059;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+#bot_chips{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;border-top:1px solid #eef2f0;background:#fff}
+#bot_chips button{white-space:nowrap}
+#bot_form{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #eef2f0;background:#fff}
+#bot_in{flex:1;border:1px solid #cfdcd5;border-radius:8px;padding:8px 10px;font:inherit;font-size:13.5px}
+#bot_form button{border:0;border-radius:8px;background:#5b2a6e;color:#fff;padding:0 14px;font-weight:600;cursor:pointer}
+@media print{#bot_btn,#bot_box{display:none!important}}
+</style>
+<button type="button" id="bot_btn" aria-expanded="false" aria-controls="bot_box">💬 Ask</button>
+<section id="bot_box" class="hide" role="dialog" aria-label="Ask about the data">
+  <header><b>Ask about the data</b><button type="button" id="bot_x" aria-label="Close">×</button></header>
+  <div id="bot_log" aria-live="polite"></div>
+  <div id="bot_chips"></div>
+  <form id="bot_form"><input id="bot_in" autocomplete="off" placeholder="e.g. Net DSM of MAL_QCA_Fatehgarh2 1 to 7 Nov" aria-label="Your question"><button type="submit">Ask</button></form>
+</section>
+<script id="kd-bot">
+// ===== Ask bot (no AI): answers set kinds of questions from the data already in the app =====
+(function(){
+  const g=id=>document.getElementById(id);if(!g("bot_btn"))return;
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const inr=(v,d=0)=>(+v||0).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+  const lakh=v=>"₹ "+inr(v/1e5,2)+" lakh";
+  const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"");
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12,january:1,february:2,march:3,april:4,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
+  const iso=(y,m,d)=>`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  const addDay=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+  const fmtD=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  const plants=()=>window.REHIST?REHIST.plants():[];
+  const log=g("bot_log");
+  function say(html,who="b"){const d=document.createElement("div");d.className="bm "+who;d.innerHTML=html;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+  const busy=()=>say('<span class="note">Working it out…</span>');
+
+  /* ---------- reading the question ---------- */
+  const thisYear=()=>{const L=plants().map(p=>p.last).sort().pop();return L?+L.slice(0,4):new Date().getFullYear()};
+  function dates(q){
+    const out=[],t=q.toLowerCase();let m;
+    const re=/(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})|(\d{1,2})(?:st|nd|rd|th)?\s*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s*(\d{4})?|(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s*(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/g;
+    while((m=re.exec(t))){
+      if(m[1])out.push(iso(+m[1],+m[2],+m[3]));
+      else if(m[4]){const y=+m[6]<100?2000+ +m[6]:+m[6];out.push(iso(y,+m[5],+m[4]))}
+      else if(m[7])out.push(iso(m[9]?+m[9]:thisYear(),MON[m[8].slice(0,3)]||MON[m[8]],+m[7]));
+      else if(m[10])out.push(iso(m[12]?+m[12]:thisYear(),MON[m[10].slice(0,3)]||MON[m[10]],+m[11]));
+    }
+    // "1 to 7 Nov": first day without a month takes the second day's month
+    const r2=t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|-|till|and)\s*(\d{1,2})(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s*(\d{4}))?/);
+    if(r2){const y=r2[4]?+r2[4]:thisYear(),mo=MON[r2[3]];return {from:iso(y,mo,+r2[1]),to:iso(y,mo,+r2[2])}}
+    if(out.length>=2){const s=out.slice(0,2).sort();return {from:s[0],to:s[1]}}
+    if(out.length===1)return {from:out[0],to:out[0]};
+    const mo=t.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b(?:\s*(\d{4}))?/);
+    if(mo&&!/\d\s*$/.test(t.slice(0,mo.index))){const y=mo[2]?+mo[2]:thisYear(),mm=MON[mo[1]]||MON[mo[1].slice(0,3)];const last=new Date(Date.UTC(y,mm,0)).getUTCDate();return {from:iso(y,mm,1),to:iso(y,mm,last),month:true}}
+    if(/last\s*(7\s*days|week)/.test(t))return {rel:7};
+    if(/last\s*(30\s*days|month)/.test(t))return {rel:30};
+    if(/yesterday|today|latest\s*day|last\s*day/.test(t))return {rel:1};
+    return null;
+  }
+  // the plant the question is about: full name inside the question, else the best match of its words
+  function findPlants(q,filter){
+    const n=norm(q),list=plants().filter(filter||(()=>true));
+    const full=list.filter(p=>norm(p.plant).length>=5&&n.includes(norm(p.plant))).sort((a,b)=>norm(b.plant).length-norm(a.plant).length);
+    if(full.length)return [full[0]];
+    const stop=new Set("net dsm penalty of for the and from to what is was how much which best qca plant plants data available show me give revenue realisation realization in at on between last week month days day per unit price iex dam gdam rtm missing dates date latest list find search compare lowest highest my with please".split(" "));
+    const words=q.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!stop.has(w)&&!/^\d+$/.test(w)&&!MON[w]);
+    if(!words.length)return [];
+    const sc=list.map(p=>{const pn=norm(p.plant);let s=0;words.forEach(w=>{if(pn.includes(w))s+=w.length>=5?2:1});return {p,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+    if(!sc.length)return [];
+    return sc.filter(x=>x.s===sc[0].s).map(x=>x.p).slice(0,8);
+  }
+  const regionOf=q=>{const t=q.toLowerCase();return /\bnrpc|northern\b/.test(t)?"NRPC":/\bwrpc|western\b/.test(t)?"WRPC":/\bsrpc|srldc|southern\b/.test(t)?"SRPC":null};
+  function resolve(d,lastDate){
+    if(!d)return {from:addDay(lastDate,-6),to:lastDate,note:`No dates given, so the last 7 days with data are used.`};
+    if(d.rel)return {from:addDay(lastDate,-(d.rel-1)),to:lastDate,note:d.rel===1?"Latest day with data.":`Last ${d.rel} days with data.`};
+    return {from:d.from,to:d.to};
+  }
+
+  /* ---------- answers ---------- */
+  function actsFor(p,f,t){
+    const id="b"+Math.random().toString(36).slice(2,8);
+    setTimeout(()=>{const a=document.getElementById(id);if(!a)return;
+      a.querySelector("[data-a=rca]").onclick=()=>openRca(p.key,f,t);
+      const st=a.querySelector("[data-a=star]");if(st){if(window.MYPL&&MYPL.has(p.key))st.remove();else st.onclick=()=>{g("t12").click();setTimeout(()=>{g("t11").click();g("pa_plant").value=p.key;g("pa_plant").dispatchEvent(new Event("change"));g("pa_star")&&g("pa_star").click();st.textContent="★ Added"},300)}}},0);
+    return `<div class="acts" id="${id}"><button type="button" data-a="rca">Open full RCA</button><button type="button" data-a="star">☆ Add to My plants</button></div>`;
+  }
+  function openRca(key,f,t){
+    g("t11").click();g("pa_reg").value="";g("pa_q").value="";g("pa_reg").dispatchEvent(new Event("change"));
+    g("pa_plant").value=key;g("pa_plant").dispatchEvent(new Event("change"));g("pa_from").value=f||"";g("pa_to").value=t||"";g("pa_go").click();
+    if(innerWidth<700)toggle(false);
+  }
+  async function plantAnswer(p,d){
+    const r=resolve(d,p.last);const w=busy();
+    try{
+      const A=await MYPL.analyse(p.key,r.from,r.to),T=A.T;
+      w.innerHTML=`<b>${esc(p.plant)}</b> (${p.region}) · ${fmtD(A.from)}${A.from!==A.to?" to "+fmtD(A.to):""} · ${T.days} day(s)
+        <table><tr><td>Net DSM (DSM penalty + revenue loss)</td><td><b>₹ ${inr(T.pen)}</b></td></tr>
+        <tr><td>DSM penalty</td><td><b>${T.paise==null?"–":T.paise.toFixed(2)} paise/unit</b></td></tr>
+        <tr><td>Revenue realisation</td><td><b>₹ ${T.rr==null?"–":T.rr.toFixed(3)}/unit</b></td></tr>
+        <tr><td>Under-injection DSM / over-injection loss</td><td>₹ ${inr(T.dsm)} / ₹ ${inr(T.loss)}</td></tr>
+        <tr><td>Schedule / actual</td><td>${inr(T.sch)} / ${inr(T.act)} MWh</td></tr>
+        <tr><td>AvC</td><td>${inr(T.avc,1)} MW</td></tr></table>
+        <div class="note" style="margin-top:4px">DSM method: ${esc(ruleName(T.rule))} (the rule that matches the RPC's published charges).${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to);
+    }catch(x){w.innerHTML=`Could not work out ${esc(p.plant)}: ${esc(x.message)}.`}
+  }
+  async function bestQca(q,d){
+    let list=plants().filter(p=>/qca/i.test(p.plant)&&!/\bbess\b/i.test(p.plant));
+    const reg=regionOf(q);if(reg)list=list.filter(p=>p.region===reg);
+    const place=(q.toLowerCase().match(/\b(fatehgarh|bhadla|bikaner|khavda|bhuj|bhachau|pachora|radhanesda|kallam|neemuch|khambhaliya|rewa|karur|koppal|tuticorin|anp|pvg|rdm)\b/)||[])[1];
+    if(place)list=list.filter(p=>norm(p.plant).includes(place));
+    if(list.length<2)return say(`I found ${list.length} QCA${place?` for “${esc(place)}”`:""}; at least 2 are needed to compare.`);
+    if(list.length>12)return say(`There are ${list.length} QCAs. Name a place or region to narrow it, e.g. <i>best QCA at Fatehgarh 1 to 7 Nov</i> or <i>best QCA in WRPC last week</i>.`);
+    const last=list.map(p=>p.last).sort()[0],r=resolve(d,last);const w=busy();const rows=[],bad=[];
+    for(const p of list){try{rows.push(await MYPL.analyse(p.key,r.from,r.to))}catch(x){bad.push(p.plant)}}
+    if(!rows.length){w.innerHTML="None of these QCAs has data on those dates.";return}
+    rows.sort((a,b)=>(a.T.paise-b.T.paise)||(b.T.rr-a.T.rr));
+    w.innerHTML=`<b>QCAs${place?" at "+esc(place[0].toUpperCase()+place.slice(1)):reg?" in "+reg:""}</b> · ${fmtD(r.from)} to ${fmtD(r.to)}, lowest DSM penalty first
+      <table><tr><th>QCA</th><th>DSM penalty<br>p/unit</th><th>Net DSM</th><th>Revenue<br>₹/unit</th></tr>${rows.map(x=>`<tr><td>${esc(x.p.plant)}</td><td><b>${x.T.paise==null?"–":x.T.paise.toFixed(2)}</b></td><td>${lakh(x.T.pen)}</td><td>${x.T.rr==null?"–":x.T.rr.toFixed(3)}</td></tr>`).join("")}</table>
+      <div class="note" style="margin-top:4px">Each QCA uses the DSM rule that matches the RPC's published charges.${bad.length?` No data on these dates: ${esc(bad.join(", "))}.`:""}${r.note?" "+r.note:""} For charts and details open QCA comparison.</div>`;
+  }
+  function available(ps){
+    say(ps.map(p=>`<b>${esc(p.plant)}</b> (${p.region}): published data from ${fmtD(p.first)} to ${fmtD(p.last)}${p.dates?`, ${inr(p.dates)} day(s)`:""}.`).join("<br>"));
+  }
+  async function coverage(){
+    if(coverage.c)return coverage.c;
+    const set={NRPC:new Set(),WRPC:new Set(),SRPC:new Set()},put=(R,rs)=>(rs||[]).forEach(([a,b])=>{for(let d=a;d<=b;d=addDay(d,1))set[R]&&set[R].add(d)});
+    try{const c=await fetch("data/history/coverage.json",{cache:"no-store"}).then(r=>r.ok?r.json():null);(c&&c.plants||[]).forEach(p=>put(p.region,p.ranges))}catch(e){}
+    try{const sh=await fetch("https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/index.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null);(sh&&sh.plants||[]).forEach(p=>put(p.region,p.ranges||[[p.first,p.last]]))}catch(e){}
+    return coverage.c=set;
+  }
+  async function missing(q,d){
+    const w=busy(),cov=await coverage(),regs=regionOf(q)?[regionOf(q)]:["NRPC","WRPC","SRPC"];
+    const today=new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);
+    const pm=new Date(Date.UTC(+today.slice(0,4),+today.slice(5,7)-2,1)).toISOString().slice(0,10);
+    const f=d&&d.from?d.from:pm,t=d&&d.to?(d.to>today?today:d.to):today;
+    const runs=ds=>{const r=[];ds.forEach(x=>{const l=r[r.length-1];if(l&&addDay(l[1],1)===x)l[1]=x;else r.push([x,x])});return r.map(([a,b])=>a===b?fmtD(a):fmtD(a)+" to "+fmtD(b)).join(", ")};
+    w.innerHTML=`<b>Dates without RPC data</b>, ${fmtD(f)} to ${fmtD(t)}:<br>`+regs.map(R=>{const miss=[];for(let x=f;x<=t;x=addDay(x,1))if(!cov[R].has(x))miss.push(x);const L=[...cov[R]].sort().pop();
+      return `<b>${R}</b>: ${miss.length?`${miss.length} day(s) missing: ${runs(miss)}`:"nothing missing"} <span class="note">(latest date with data: ${L?fmtD(L):"–"})</span>`}).join("<br>");
+  }
+  async function latest(){
+    const cov=await coverage();say("<b>Latest date with published data</b><br>"+["NRPC","WRPC","SRPC"].map(R=>{const L=[...cov[R]].sort().pop();return `${R}: ${L?fmtD(L):"no data"}`}).join("<br>"));
+  }
+  // IEX prices uploaded by the Admin
+  async function iexData(){
+    if(iexData.d)return iexData.d;
+    const base="https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/market/",out={};
+    const gz=async r=>{const b=new Uint8Array(await r.arrayBuffer());return b[0]===0x1f&&b[1]===0x8b?new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(b)};
+    for(const m of ["dam","gdam","rtm"]){try{const r=await fetch(base+"iex_"+m+".csv.gz?t="+Date.now(),{cache:"no-store"});if(r.ok)out[m]=(await gz(r)).trim().split("\n").slice(1).map(l=>l.split(",")).map(c=>[c[0],+c[1],+c[2]])}catch(e){}}
+    return iexData.d=out;
+  }
+  async function iex(q,d){
+    const w=busy(),D=await iexData(),t=q.toLowerCase(),ms=["dam","gdam","rtm"].filter(m=>new RegExp("\\b"+m+"\\b").test(t));
+    const use=ms.length?ms:["dam","gdam","rtm"];const all=use.flatMap(m=>D[m]||[]);
+    if(!all.length){w.innerHTML="No IEX prices have been uploaded yet.";return}
+    const lastD=all.map(r=>r[0]).sort().pop(),r=resolve(d&&!d.rel?d:{rel:1},lastD);
+    w.innerHTML=`<b>IEX prices</b>, ${fmtD(r.from)}${r.from!==r.to?" to "+fmtD(r.to):""}<table><tr><th>Market</th><th>Average<br>₹/MWh</th><th>Highest</th><th>Lowest</th></tr>${use.map(m=>{const v=(D[m]||[]).filter(x=>x[0]>=r.from&&x[0]<=r.to).map(x=>x[2]);
+      return `<tr><td>${m.toUpperCase()}</td><td><b>${v.length?inr(v.reduce((a,b)=>a+b,0)/v.length):"–"}</b></td><td>${v.length?inr(Math.max(...v)):"–"}</td><td>${v.length?inr(Math.min(...v)):"–"}</td></tr>`}).join("")}</table><div class="note">${r.note||""} Chart by block: Plant comparison → TRAS down &amp; frequency.</div>`;
+  }
+  function listPlants(q){
+    const reg=regionOf(q),words=q.toLowerCase().replace(/\b(list|find|search|show|plants?|qcas?|in|at|of|all|with|named|containing|having|the|nrpc|wrpc|srpc|northern|western|southern|region)\b/g," ").split(/[^a-z0-9]+/).filter(w=>w.length>=3);
+    let ps=plants().filter(p=>(!reg||p.region===reg)&&words.every(w=>norm(p.plant).includes(w)));
+    if(/qca/i.test(q))ps=ps.filter(p=>/qca/i.test(p.plant));
+    if(!ps.length)return say("No plant matches that.");
+    say(`<b>${ps.length} plant(s)</b>${reg?" in "+reg:""}${words.length?` matching “${esc(words.join(" "))}”`:""}:<br>${ps.slice(0,40).map(p=>esc(p.plant)).join("<br>")}${ps.length>40?`<br><span class="note">…and ${ps.length-40} more; add a word to narrow it.</span>`:""}`);
+  }
+  function help(){
+    say(`I answer from the published RPC data in this app. You can ask, for example:
+      <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> (Net DSM, DSM penalty, revenue realisation)
+      <br>• <i>Best QCA at Fatehgarh last week</i>
+      <br>• <i>Which dates are missing in WRPC</i>
+      <br>• <i>Data available for Khavda PS1</i>
+      <br>• <i>Latest data date</i>
+      <br>• <i>IEX DAM price 2 Dec</i>
+      <br>• <i>List plants in SRPC with karur</i>
+      <br><span class="note">Dates can be written as 5 Nov, 05-11-2026 or 2026-11-05; "last week" and a month name (e.g. "in October") also work. Without dates I use the last 7 days with data.</span>`);
+  }
+  async function answer(q){
+    say(esc(q),"u");
+    try{
+      if(window.REHIST)await REHIST.ready();
+      const t=q.toLowerCase(),d=dates(q);
+      if(/^\s*(hi|hello|help|\?|what can you|how to)/.test(t)||/\bhelp\b/.test(t))return help();
+      if(/\b(iex|dam|gdam|rtm)\b/.test(t)&&/price|rate|mcp|iex/.test(t))return iex(q,d);
+      if(/missing|not uploaded|gaps?\b|no data/.test(t))return missing(q,d);
+      if(/latest|last date|up to which|updated|till when/.test(t)&&!findPlants(q).length)return latest();
+      if(/\b(best|lowest|compare|which)\b.*\bqcas?\b|\bqcas?\b.*\b(best|lowest|compare)\b/.test(t))return bestQca(q,d);
+      if(/\b(list|find|search)\b|\bplants in\b/.test(t))return listPlants(q);
+      const ps=findPlants(q);
+      if(!ps.length)return say(`I could not find a plant in that question. Type part of its name as the RPC writes it (e.g. <i>Adani Green Energy 25</i> or <i>Fatehgarh2</i>), or ask <i>help</i> to see what I can answer.`);
+      if(/available|which dates|data for|period|from when/.test(t)&&!/dsm|penalty|revenue/.test(t))return available(ps);
+      if(ps.length>1){const id="c"+Math.random().toString(36).slice(2,8);
+        say(`Several plants match. Which one?<div class="acts" id="${id}">${ps.map((p,i)=>`<button type="button" data-i="${i}">${esc(p.plant)} (${p.region})</button>`).join("")}</div>`);
+        setTimeout(()=>document.getElementById(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{const p=ps[+b.dataset.i];say(esc(p.plant),"u");plantAnswer(p,d)}),0);return}
+      return plantAnswer(ps[0],d);
+    }catch(x){say("Sorry, something went wrong: "+esc(x.message))}
+  }
+  /* ---------- panel ---------- */
+  function toggle(open){g("bot_box").classList.toggle("hide",!open);g("bot_btn").setAttribute("aria-expanded",open);if(open){g("bot_in").focus();if(!log.children.length)help()}}
+  g("bot_btn").onclick=()=>toggle(g("bot_box").classList.contains("hide"));
+  g("bot_x").onclick=()=>toggle(false);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!g("bot_box").classList.contains("hide"))toggle(false)});
+  g("bot_form").onsubmit=e=>{e.preventDefault();const q=g("bot_in").value.trim();if(!q)return;g("bot_in").value="";answer(q)};
+  const chips=["Latest data date","Missing dates","Best QCA at Fatehgarh last week","IEX DAM price","Help"];
+  g("bot_chips").innerHTML=chips.map(c=>`<button type="button">${esc(c)}</button>`).join("");
+  g("bot_chips").querySelectorAll("button").forEach(b=>b.onclick=()=>answer(b.textContent));
 })();
 </script>
 <script id="kd-usage">
