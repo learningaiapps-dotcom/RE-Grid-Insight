@@ -82,7 +82,7 @@
   .edge.up{stroke:var(--line-up);stroke-width:3;stroke-dasharray:4 5;filter:drop-shadow(0 0 3px rgba(245,165,36,.6))}
   .edge.show{opacity:.95}
   .stn{pointer-events:none}
-  .stn path.core{stroke:#0c141d;stroke-width:1;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center}
+  .stn path.core{stroke:#0c141d;stroke-width:1;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;transition:transform .12s, filter .12s}
   .stn.NR path.core{fill:var(--nr)} .stn.WR path.core{fill:var(--wr)} .stn.SR path.core{fill:var(--sr)}
   .stn.dim{opacity:.18}
   .stn.devown path.core{stroke:#ffd166;stroke-width:2.6}
@@ -90,7 +90,7 @@
   .il{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none;opacity:.55;stroke-width:1.6}
   .il.k765{stroke:#ff6b8a}.il.k400{stroke:#5ec8ff}.il.khvdc{stroke:#e9d5ff;stroke-width:2.6}
   .il.uc{stroke-dasharray:5 4}.il.khvdc.uc{stroke-dasharray:9 5}
-  .il.hov{opacity:.95;stroke-width:2.2}.il.lsel{opacity:1;stroke-width:4;filter:drop-shadow(0 0 4px rgba(255,255,255,.7))}
+  .il.hov{opacity:1;stroke-width:3.4}.il.lsel{opacity:1;stroke-width:4;filter:drop-shadow(0 0 4px rgba(255,255,255,.7))}
   #gIsts.dim .il{opacity:.12}#gIsts.dim .il.lsel{opacity:1}
   .nd{pointer-events:none}
   .nd rect{fill:#c9d4df;stroke:#0c141d;stroke-width:1;vector-effect:non-scaling-stroke}
@@ -112,8 +112,8 @@
   .morebtn{margin-top:6px;background:var(--panel2);border:1px solid var(--border);color:#cfe0f2;border-radius:7px;padding:4px 10px;font-size:11.5px;cursor:pointer}
   .term rect{fill:#c9d4df;stroke:#0c141d;stroke-width:1;vector-effect:non-scaling-stroke}
   .term text{fill:#e8eef4;font-size:10px;font-weight:600;paint-order:stroke;stroke:#0c141d;stroke-width:3px;stroke-linejoin:round}
-  .stn.hover path.core{stroke:#ffffff;stroke-width:1.6}
-  .stn.sel path.core{fill:var(--dot-sel) !important;stroke:#7a5a00;transform:scale(1.2)}
+  .stn.hover path.core{filter:drop-shadow(0 0 3px rgba(255,255,255,.9));transform:scale(1.25)}
+  .stn.sel path.core{fill:var(--dot-sel) !important;stroke:#7a5a00;transform:scale(1.45)}
   .stn.sel{opacity:1 !important}
   .picker{position:absolute;pointer-events:auto;background:#0c141df5;border:1px solid var(--border);border-radius:10px;padding:6px;font-size:12.5px;max-width:240px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none}
   .picker.show{display:block}
@@ -874,7 +874,7 @@
   document.getElementById('resetBtn').addEventListener('click',resetView);
   svg.addEventListener('wheel',e=>{ e.preventDefault(); const p=pt(e); const k=Math.exp((e.deltaY>0?1:-1)*0.12); const nw=vb.w*k; const r=nw/vb.w; vb.x=p.x-(p.x-vb.x)*r; vb.y=p.y-(p.y-vb.y)*r; vb.w=nw; clamp(); setVB(); },{passive:false});
 
-  const HIT_PX = 6; // screen-pixel radius for hover (kept small so markers do not light up while the mouse passes by)
+  const HIT_PX = 10; // screen-pixel radius used for hover
   const TAP_PX = 12; // a little larger for clicks and taps
   let drag=null, pts=new Map(), pinch=null;
 
@@ -906,7 +906,7 @@
     if(near.length){ setHovLine(null); showHoverTip(near, e.clientX, e.clientY); }
     else { const nd=nearNode(P, 8);
       if(nd){ setHovLine(null); svg.style.cursor='pointer'; nodeTip(nd,e.clientX,e.clientY); }
-      else { const l=nearLine(P, 3); setHovLine(l); if(l){ svg.style.cursor='pointer'; lineTip(l,e.clientX,e.clientY); } else tip.classList.remove('show'); } }
+      else { const l=nearLine(P, 6); setHovLine(l); if(l){ svg.style.cursor='pointer'; lineTip(l,e.clientX,e.clientY); } else tip.classList.remove('show'); } }
   });
   svg.addEventListener('pointerup',e=>{
     const wasTap = drag && !drag.moved && pts.size<2;
