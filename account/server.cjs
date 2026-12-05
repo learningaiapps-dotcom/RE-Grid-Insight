@@ -60,6 +60,8 @@ const minDay=m=>new Date(m*6e4).toISOString().slice(0,10);
 function trasDays(list){const s=new Set();for(const o of list){for(let m=Math.floor(o.from/1440)*1440;m<o.to;m+=1440)s.add(minDay(m))}return [...s].sort()}
 // ---- RPC websites: list the weekly DSM files and download them for the Admin (the browser cannot read these sites itself) ----
 const RPC_SRC={WRPC:{host:'www.wrpc.gov.in',pages:{2026:342,2025:1105}}};
+// files the Admin may fetch: WRPC weekly ZIPs, NRPC weekly Excel workbooks (their download links are pasted by the Admin)
+const RPC_FILES={'www.wrpc.gov.in':/\.zip$/i,'wrpc.gov.in':/\.zip$/i,'nrpc.gov.in':/\.(xlsx|xls)$/i,'www.nrpc.gov.in':/\.(xlsx|xls)$/i};
 const UA={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36','Accept':'*/*'};
 const strip=h=>h.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
 const dmy=t=>{const m=t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);if(!m)return null;const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')};
@@ -326,13 +328,15 @@ http.createServer(async(req,res)=>{
       try{
         if(p==='/rpc-list'){const y=+url.searchParams.get('year')||new Date().getFullYear();return json({region:url.searchParams.get('region'),year:y,files:await rpcList(url.searchParams.get('region'),y)})}
         const u=new URL(url.searchParams.get('url')||'');
-        if(u.protocol!=='https:'||!Object.values(RPC_SRC).some(s=>s.host===u.hostname)||!/^\/allfile\/[^/]+\.zip$/i.test(decodeURIComponent(u.pathname))){res.writeHead(400);return res.end('Only ZIP files from the RPC websites can be fetched.')}
+        const okType=RPC_FILES[u.hostname],path=decodeURIComponent(u.pathname);
+        if(u.protocol!=='https:'||!okType||!okType.test(path)||!/^\/(allfile|comm)\//i.test(path)||/\.\./.test(path)){res.writeHead(400);return res.end('Only the weekly DSM files of the RPC websites (WRPC ZIP, NRPC Excel) can be fetched.')}
         const r=await fetch(u.href,{headers:UA,signal:AbortSignal.timeout(120000)});
         if(!r.ok){res.writeHead(502);return res.end(`The RPC website answered ${r.status} for this file.`)}
         const buf=Buffer.from(await r.arrayBuffer());
         if(buf.length>60e6){res.writeHead(413);return res.end('The file is larger than 60 MB.')}
-        if(buf[0]!==0x50||buf[1]!==0x4b){res.writeHead(502);return res.end('The RPC website did not send a ZIP file.')}
-        res.writeHead(200,{'Content-Type':'application/zip','Content-Length':buf.length,'Cache-Control':'no-store'});return res.end(buf);
+        const isZip=buf[0]===0x50&&buf[1]===0x4b,isXls=buf[0]===0xd0&&buf[1]===0xcf;
+        if(!isZip&&!isXls){res.writeHead(502);return res.end('The RPC website did not send the expected file (it may have sent a web page instead).')}
+        res.writeHead(200,{'Content-Type':/\.zip$/i.test(path)?'application/zip':'application/octet-stream','Content-Length':buf.length,'Cache-Control':'no-store'});return res.end(buf);
       }catch(e){res.writeHead(502);return res.end(e.name==='TimeoutError'?'The RPC website did not answer in time.':e.message==='fetch failed'?'Could not reach the RPC website from the server ('+((e.cause&&e.cause.code)||'network error')+').':e.message)}
     }
     if(p==='/my-plants')return json({plants:(await api('/rest/v1/regrid_my_plants?select=plants&user_id=eq.'+user.id,token))[0]?.plants||[]});

@@ -512,7 +512,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_clear">Remove my added data for the selected plant</button><span class="note" id="h_amsg" role="status"></span></div>
   </details>
   <details class="admin-only" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><summary><b>Admin: add data to the shared library (for every user)</b></summary>
-    <p class="note" style="margin:8px 0"><button type="button" class="alt" id="rf_open">Fetch weekly files from the WRPC website</button> opens DSM calculation → RPC file upload &amp; extract → WRPC, where the weeks on wrpc.gov.in are listed and can be added in one go.</p>
+    <p class="note" style="margin:8px 0"><button type="button" class="alt" id="rf_open">Fetch from the WRPC website</button> <button type="button" class="alt" id="rn_open">Fetch from the NRPC website</button> open DSM calculation → RPC file upload &amp; extract, where the weekly files are fetched and added in one go. (SRPC: download the weekly ZIP files and upload them there; its website's security certificate has expired, so it cannot be fetched.)</p>
     <p style="margin:6px 0">Upload the ZIP from <b>All plants at once</b> (or plant CSV files) in DSM calculation → QCA DSM engine → RPC file upload &amp; extract. For every date in a file, its rows replace the shared rows of that date; other dates are kept. A plant that is not in the list yet is added. Every user sees the data within about a minute.</p>
     <div class="row"><label class="f" style="flex:2 1 320px">Plant CSV or ZIP files<input id="h_sfile" type="file" accept=".csv,.zip" multiple></label></div>
     <div class="tools" style="margin-top:8px"><button class="alt" id="h_sclear">Remove the shared added data for the selected plant</button><progress id="h_sprog" class="hide" style="width:200px"></progress><span class="note" id="h_smsg" role="status"></span></div>
@@ -540,6 +540,12 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <p class="note" style="margin:4px 0 8px">Pick all the weekly Excel workbooks for a period (for example 2 months) together. Every plant is extracted and joined across the weeks, and you get one ZIP: one CSV per plant plus a summary CSV of checks. Overlapping weeks are not counted twice. If it is slow on your computer, do one or two months at a time.</p>
   <div class="row"><label class="f" style="flex:2 1 320px">Weekly Excel workbooks<input id="na_file" type="file" accept=".xlsx,.xls" multiple></label></div>
   <div class="tools" style="margin-top:10px"><button id="na_go">Extract all plants (ZIP of CSV files)</button><progress id="na_prog" class="hide" style="width:220px"></progress><span id="na_msg" class="note" role="status"></span></div>
+  <div id="rn_panel" style="margin-top:12px;padding:10px 12px;border:1px solid #9fd4b8;background:#effaf4;border-radius:10px">
+    <b>Fetch weekly workbooks from the NRPC website</b>
+    <p class="note" style="margin:4px 0 8px">On nrpc.gov.in → DSM Account, right-click <b>Download</b> under <b>Supporting File</b> for each week you want and choose <b>Copy link address</b>, then paste the links here (one per line, several weeks at once is fine). The app downloads the workbooks, extracts every plant and saves them to the shared library. A revised week replaces the older data of those dates.</p>
+    <textarea id="rn_links" rows="4" style="width:100%;font:inherit;font-size:13px" placeholder="https://nrpc.gov.in/allfile/021220261741124888Supporting_files.xlsx"></textarea>
+    <div class="tools" style="margin-top:8px"><button type="button" id="rn_go">Fetch, extract and save</button><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rn_auto" checked> Save to the shared library when extracted</label><progress id="rn_prog" class="hide" style="width:180px"></progress><span class="note" id="rn_msg" role="status"></span></div>
+  </div>
   <div class="tools hide" id="na_shbox" style="margin-top:8px"><button id="na_share">Save these plants to the shared library</button><progress id="na_shprog" class="hide" style="width:200px"></progress><span id="na_shmsg" class="note" role="status"></span></div>
   <div id="na_sum"></div>
 </div>
@@ -3442,7 +3448,7 @@ async function run(region){
     U.prog(0,100,"Building the ZIP file…");await tick();
     const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}},m=>{const el=g(p+"_prog");el.max=100;el.value=m.percent});
     const name=`${region}_all_plants_${first||"no-data"}_to_${last||"no-data"}.zip`;
-    const skipDl=p==='wa'&&window.RF_NODL;window.RF_NODL=false;if(!skipDl)save(blob,name);U.done();
+    const skipDl=window.RF_NODL===p;if(skipDl)window.RF_NODL=false;if(!skipDl)save(blob,name);U.done();
     if(items.length&&await (window.READMIN||Promise.resolve(false))){SHARE[p]=items;g(p+"_shbox").classList.remove("hide");g(p+"_share").textContent=`Save these ${nf(items.length)} plants to the shared library (for every user)`}
     const ok=sum.filter(r=>r[6]==="OK").length,wn=sum.filter(r=>r[6]==="Warning").length,er=sum.filter(r=>r[6]==="Error").length,recs=sum.reduce((a,r)=>a+r[4],0);
     U.msg(`Done in ${Math.round((Date.now()-t0)/1000)} s. ${nf(sum.length)} plant(s), ${nf(recs)} records, ${first} to ${last}.${skipDl?"":` Downloaded ${name} (${(blob.size/1048576).toFixed(1)} MB).`}`);
@@ -5476,37 +5482,51 @@ drawList();
     }catch(x){msg("Could not list the WRPC files: "+x.message,true)}
   };
   g("rf_new").onclick=()=>g("rf_box").querySelectorAll("input[data-i]").forEach(c=>{const f=FILES[+c.dataset.i];c.checked=!!f&&f.have!=null&&f.have<7&&!f.special});
-  g("rf_go").onclick=async()=>{
-    const pick=[...g("rf_box").querySelectorAll("input[data-i]:checked")].map(c=>FILES[+c.dataset.i]).filter(Boolean);
-    if(!pick.length)return msg("Tick one or more weeks first.",true);
-    const pr=g("rf_prog");pr.max=pick.length;pr.value=0;pr.classList.remove("hide");g("rf_go").disabled=true;
+  // download files through the portal, hand them to "All plants at once" (p = wa / na) and save the plants to the shared library
+  async function fetchRun(o){
+    const {p,items,say,prog,btn,auto,ext,type}=o,pr=g(prog);pr.max=items.length;pr.value=0;pr.classList.remove("hide");g(btn).disabled=true;
     const files=[],bad=[];
-    for(const [i,f] of pick.entries()){
-      msg(`Downloading ${i+1} of ${pick.length}: ${f.from||""} to ${f.to||""}…`);pr.value=i;
-      try{const r=await fetch("/rpc-file?url="+encodeURIComponent(f.url),{credentials:"same-origin"});
-        if(!r.ok)throw new Error((await r.text()).slice(0,200)||"HTTP "+r.status);
-        const name=`WRPC_${f.from||"x"}_to_${f.to||"x"}${f.revised?"_rev":""}.zip`;
-        files.push(new File([await r.blob()],name,{type:"application/zip"}))}
-      catch(x){bad.push(`${f.from} to ${f.to}: ${x.message}`)}
+    for(const [i,it] of items.entries()){
+      say(`Downloading ${i+1} of ${items.length}: ${it.label}…`);pr.value=i;
+      try{const r=await fetch("/rpc-file?url="+encodeURIComponent(it.url),{credentials:"same-origin"});
+        if(!r.ok)throw new Error(r.status===404?"this works only on re-grid-dsm.in, signed in as the Admin":(await r.text()).slice(0,200)||"HTTP "+r.status);
+        files.push(new File([await r.blob()],it.name,{type}))}
+      catch(x){bad.push(`${it.label}: ${x.message}`)}
     }
-    pr.classList.add("hide");g("rf_go").disabled=false;
-    if(!files.length)return msg("No file could be downloaded. "+bad.join("; "),true);
-    // hand the files to "All plants at once (WRPC)" and run it
-    const dt=new DataTransfer();files.forEach(f=>dt.items.add(f));g("wa_file").files=dt.files;
-    msg(`${files.length} file(s) downloaded${bad.length?`; not downloaded: ${bad.join("; ")}`:""}. Extracting every plant…`,!!bad.length);
-    window.RF_NODL=true;
-    // when the extraction finishes: save to the shared library (if ticked) and show the result here
-    const box=g("wa_shbox"),wm=g("wa_msg"),sm=g("wa_shmsg"),done=t=>{msg(t,/not|could|error/i.test(t)&&!/Saved to the shared library: \d/.test(t))};
+    pr.classList.add("hide");g(btn).disabled=false;
+    if(!files.length)return say("No file could be downloaded. "+bad.join("; "),true);
+    const dt=new DataTransfer();files.forEach(f=>dt.items.add(f));g(p+"_file").files=dt.files;
+    say(`${files.length} file(s) downloaded${bad.length?`; not downloaded: ${bad.join("; ")}`:""}. Extracting every plant…`,!!bad.length);
+    window.RF_NODL=p;
+    const box=g(p+"_shbox"),wm=g(p+"_msg"),sm=g(p+"_shmsg"),done=t=>say(t,/not|could|error/i.test(t)&&!/Saved to the shared library: \d/.test(t));
     const watchSave=()=>{const o2=new MutationObserver(()=>{const t=sm.textContent;if(/Saved to the shared library|Nothing was saved|Not saved|only the Admin/i.test(t)){o2.disconnect();done(t+" Open Admin → Data uploaded and click Refresh to see the dates turn green.")}});o2.observe(sm,{childList:true,characterData:true,subtree:true});setTimeout(()=>o2.disconnect(),60*60e3)};
     const ob=new MutationObserver(()=>{
       if(!box.classList.contains("hide")){ob.disconnect();
-        if(g("rf_auto").checked){msg("Extracted. Saving the plants to the shared library…");watchSave();g("wa_share").click()}
-        else msg("Extracted. Click “Save these plants to the shared library” below to add them.")}});
+        if(g(auto).checked){say("Extracted. Saving the plants to the shared library…");watchSave();g(p+"_share").click()}
+        else say("Extracted. Click “Save these plants to the shared library” below to add them.")}});
     ob.observe(box,{attributes:true,attributeFilter:["class"]});setTimeout(()=>ob.disconnect(),30*60e3);
-    const ow=new MutationObserver(()=>{if(g("wa_msg").className==="err"){ow.disconnect();ob.disconnect();msg("Extraction failed: "+g("wa_msg").textContent,true)}});ow.observe(wm,{attributes:true,childList:true,subtree:true});setTimeout(()=>ow.disconnect(),30*60e3);
-    g("wa_go").click();
+    const ow=new MutationObserver(()=>{if(wm.className==="err"){ow.disconnect();ob.disconnect();say("Extraction failed: "+wm.textContent,true)}});ow.observe(wm,{attributes:true,childList:true,subtree:true});setTimeout(()=>ow.disconnect(),30*60e3);
+    g(p+"_go").click();
+  }
+  g("rf_go").onclick=()=>{
+    const pick=[...g("rf_box").querySelectorAll("input[data-i]:checked")].map(c=>FILES[+c.dataset.i]).filter(Boolean);
+    if(!pick.length)return msg("Tick one or more weeks first.",true);
+    fetchRun({p:"wa",say:msg,prog:"rf_prog",btn:"rf_go",auto:"rf_auto",type:"application/zip",
+      items:pick.map(f=>({url:f.url,label:`${f.from||""} to ${f.to||""}`,name:`WRPC_${f.from||"x"}_to_${f.to||"x"}${f.revised?"_rev":""}.zip`}))});
   };
-  if(g("rf_open"))g("rf_open").onclick=()=>{g("t5").click();g("d_t5")&&g("d_t5").click();g("k_t2")&&g("k_t2").click();setTimeout(()=>g("rf_panel").scrollIntoView({behavior:"smooth",block:"center"}),200)};
+  // NRPC: pasted "Supporting File" links
+  const nmsg=(t,bad)=>{g("rn_msg").textContent=t;g("rn_msg").className="note"+(bad?" err":"")};
+  g("rn_go").onclick=()=>{
+    const links=[...new Set((g("rn_links").value.match(/https?:\/\/[^\s"'<>]+/g)||[]).map(u=>u.replace(/[),.;]+$/,"")))];
+    if(!links.length)return nmsg("Paste one or more Supporting File links from nrpc.gov.in first.",true);
+    const wrong=links.filter(u=>{try{const x=new URL(u);return !/(^|\.)nrpc\.gov\.in$/i.test(x.hostname)||!/\.xlsx?$/i.test(decodeURIComponent(x.pathname))}catch(e){return true}});
+    if(wrong.length)return nmsg(`These are not NRPC Excel links: ${wrong.slice(0,3).join(" ")}. Copy the link under “Supporting File”.`,true);
+    fetchRun({p:"na",say:nmsg,prog:"rn_prog",btn:"rn_go",auto:"rn_auto",type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      items:links.map((u,i)=>({url:u,label:`workbook ${i+1}`,name:`NRPC_week_${i+1}_`+decodeURIComponent(u.split("/").pop()).replace(/[^\w.-]+/g,"_")}))});
+  };
+  const openP=(tab,panel)=>{g("t5").click();g("d_t5")&&g("d_t5").click();g(tab)&&g(tab).click();setTimeout(()=>g(panel).scrollIntoView({behavior:"smooth",block:"center"}),200)};
+  if(g("rf_open"))g("rf_open").onclick=()=>openP("k_t2","rf_panel");
+  if(g("rn_open"))g("rn_open").onclick=()=>openP("k_t1","rn_panel");
 })();
 </script>
 <script id="kd-usage">
