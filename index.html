@@ -5603,9 +5603,15 @@ drawList();
     if(out.length===1)return {from:out[0],to:out[0]};
     const mo=t.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b(?:\s*(\d{4}))?/);
     if(mo&&!/\d\s*$/.test(t.slice(0,mo.index))){const y=mo[2]?+mo[2]:thisYear(),mm=MON[mo[1]]||MON[mo[1].slice(0,3)];const last=new Date(Date.UTC(y,mm,0)).getUTCDate();return {from:iso(y,mm,1),to:iso(y,mm,last),month:true}}
-    if(/last\s*(7\s*days|week)/.test(t))return {rel:7};
-    if(/last\s*(30\s*days|month)/.test(t))return {rel:30};
-    if(/yesterday|today|latest\s*day|last\s*day/.test(t))return {rel:1};
+    let k;
+    if((k=t.match(/(?:last|past|pichle)\s*(\d+)\s*(?:days?|din)/)))return {rel:+k[1]};
+    if((k=t.match(/(?:last|past|pichle)\s*(\d+)\s*weeks?/)))return {rel:7*k[1]};
+    if(/(?:last|past|previous)\s*week|this\s*week|pichl[ae]\s*haft[ae]|is\s*haft[ae]/.test(t))return {rel:7};
+    if(/this\s*month|is\s*mahin[ae]/.test(t))return {relMonth:0};
+    if(/(?:last|previous)\s*month|pichl[ae]\s*mahin[ae]/.test(t))return {relMonth:1};
+    if(/this\s*year|is\s*saal/.test(t))return {from:thisYear()+"-01-01",to:thisYear()+"-12-31"};
+    if((k=t.match(/\b(?:in|for|year)\s*(20\d\d)\b/)))return {from:k[1]+"-01-01",to:k[1]+"-12-31"};
+    if(/yesterday|today|latest\s*day|last\s*day|\bkal\b|\baaj\b/.test(t))return {rel:1};
     return null;
   }
   // the plant the question is about: full name inside the question, else the best match of its words
@@ -5629,6 +5635,7 @@ drawList();
   function resolve(d,lastDate){
     if(!d)return {from:addDay(lastDate,-6),to:lastDate,note:`No dates given, so the last 7 days with data are used.`};
     if(d.rel)return {from:addDay(lastDate,-(d.rel-1)),to:lastDate,note:d.rel===1?"Latest day with data.":`Last ${d.rel} days with data.`};
+    if(d.relMonth!=null){const y=+lastDate.slice(0,4),m=+lastDate.slice(5,7)-d.relMonth,a=new Date(Date.UTC(y,m-1,1)).toISOString().slice(0,10),b=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);return {from:a,to:b>lastDate?lastDate:b,note:d.relMonth?"Previous month of the latest data.":"Month of the latest data."}}
     return {from:d.from,to:d.to};
   }
 
@@ -5649,12 +5656,14 @@ drawList();
     const r=resolve(d,p.last);const w=busy();
     try{
       const A=await MYPL.analyse(p.key,r.from,r.to),T=A.T;
+      if(!(T.sch>0)){w.innerHTML=`<b>${esc(p.plant)}</b> (${p.region}): the published data stored for this plant has <b>no schedule</b> for ${fmtD(A.from)}${A.from!==A.to?" to "+fmtD(A.to):""}, so its DSM cannot be worked out. Its RPC file needs to be extracted again with the schedule column mapped.`;return}
       w.innerHTML=`<b>${esc(p.plant)}</b> (${p.region}) · ${fmtD(A.from)}${A.from!==A.to?" to "+fmtD(A.to):""} · ${T.days} day(s)
         <table><tr><td>Net DSM (DSM penalty + revenue loss)</td><td><b>₹ ${inr(T.pen)}</b></td></tr>
         <tr><td>DSM penalty</td><td><b>${T.paise==null?"–":T.paise.toFixed(2)} paise/unit</b></td></tr>
         <tr><td>Revenue realisation</td><td><b>₹ ${T.rr==null?"–":T.rr.toFixed(3)}/unit</b></td></tr>
         <tr><td>Under-injection DSM / over-injection loss</td><td>₹ ${inr(T.dsm)} / ₹ ${inr(T.loss)}</td></tr>
         <tr><td>Schedule / actual</td><td>${inr(T.sch)} / ${inr(T.act)} MWh</td></tr>
+        <tr><td>Schedule vs actual</td><td>${bias(T)==null?"–":(bias(T)>=0?"+":"")+bias(T).toFixed(1)+"% "+(bias(T)>2?"(over-scheduled)":bias(T)<-2?"(under-scheduled)":"(balanced)")}</td></tr>
         <tr><td>AvC</td><td>${inr(T.avc,1)} MW</td></tr></table>
         <div class="note" style="margin-top:4px">DSM method: ${esc(ruleName(T.rule))} (the rule that matches the RPC's published charges).${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to);
     }catch(x){
@@ -5669,7 +5678,7 @@ drawList();
     if(list.length<2)return say(`I found ${list.length} QCA${place?` for “${esc(place)}”`:""}; at least 2 are needed to compare.`);
     if(list.length>12)return say(`There are ${list.length} QCAs. Name a place or region to narrow it, e.g. <i>best QCA at Fatehgarh 1 to 7 Nov</i> or <i>best QCA in WRPC last week</i>.`);
     const last=list.map(p=>p.last).sort()[0],r=resolve(d,last);const w=busy();const rows=[],bad=[];
-    for(const p of list){try{rows.push(await MYPL.analyse(p.key,r.from,r.to))}catch(x){bad.push(p.plant)}}
+    for(const p of list){try{const A=await MYPL.analyse(p.key,r.from,r.to);if(A.T.sch>0)rows.push(A);else bad.push(p.plant)}catch(x){bad.push(p.plant)}}
     if(!rows.length){w.innerHTML="None of these QCAs has data on those dates.";return}
     rows.sort((a,b)=>(a.T.paise-b.T.paise)||(b.T.rr-a.T.rr));
     w.innerHTML=`<b>QCAs${place?" at "+esc(place[0].toUpperCase()+place.slice(1)):reg?" in "+reg:""}</b> · ${fmtD(r.from)} to ${fmtD(r.to)}, lowest DSM penalty first
@@ -5721,35 +5730,143 @@ drawList();
     if(!ps.length)return say("No plant matches that.");
     say(`<b>${ps.length} plant(s)</b>${reg?" in "+reg:""}${words.length?` matching “${esc(words.join(" "))}”`:""}:<br>${ps.slice(0,40).map(p=>esc(p.plant)).join("<br>")}${ps.length>40?`<br><span class="note">…and ${ps.length-40} more; add a word to narrow it.</span>`:""}`);
   }
+  /* ---------- more question types ---------- */
+  const TERMS=[
+    [/net\s*dsm/,"Net DSM","DSM penalty on under-injection beyond the band + revenue loss on over-injection beyond the band. It is the money really lost because of deviation from the schedule."],
+    [/dsm\s*penalty/,"DSM penalty","Net DSM ÷ units generated, in paise per unit. 0 means the schedule stayed within the allowed band."],
+    [/revenue\s*reali[sz]ation|realisation|realization/,"Revenue realisation","Net revenue ÷ units generated (₹ per unit). Net revenue = revenue (scheduled energy × rate, paid by the buyer) − payable + receivable."],
+    [/net\s*settlement/,"Net settlement","Payable − receivable: what is paid to the RPC for energy not generated, less what the RPC pays for extra energy. The buyer's payment on the schedule makes it up, so it is not a loss."],
+    [/payable/,"Payable","What the plant pays the RPC for under-injection (generated less than scheduled), at the normal rate, plus any DSM penalty beyond the band."],
+    [/receivable/,"Receivable","What the RPC pays the plant for over-injection (generated more than scheduled); beyond the band it is paid at a reduced rate."],
+    [/revenue\s*loss/,"Revenue loss","The part of over-injected energy not paid for because it was beyond the band (paid at 90%, 80%, 70% … instead of 100%)."],
+    [/temporary\s*band/,"Temporary Band","A DSM rule with a 15% of AvC limit: no penalty within 15%; beyond it 10/20/30% extra on under-injection and 90/80/70% payment on over-injection (bands 15–25%, 25–35%, above 35%)."],
+    [/cerc|dsm\s*2024/,"CERC DSM 2024","The CERC deviation settlement rule: bands as % of available capacity (e.g. up to 5%, 5–10%, beyond 10%) with higher charges in each band."],
+    [/\bavc\b|available\s*capacity/,"AvC","Available capacity of the plant in MW for each block; the deviation bands are a percentage of it."],
+    [/\btras\b/,"TRAS","Tertiary Reserve Ancillary Service. TRAS down = instruction to reduce generation; those blocks are shown with and without TRAS in the analysis."],
+    [/\bqca\b/,"QCA","Qualified Coordinating Agency: schedules a group of RE plants at a pooling station, and its DSM is settled on the pooled schedule and actual."],
+    [/\bdsm\b/,"DSM","Deviation Settlement Mechanism: the charges for generating more or less than the schedule in each 15-minute block."]];
+  function glossary(t){const hit=TERMS.find(x=>x[0].test(t));if(!hit)return false;say(`<b>${hit[1]}</b>: ${hit[2]}`);return true}
+  const bias=T=>T.act>0?((T.sch-T.act)/T.act*100):null;
+  const noSched=A=>!(A.T.sch>0);
+  async function rowsFor(list,r){const out=[],bad=[];for(const p of list){try{const A=await MYPL.analyse(p.key,r.from,r.to);if(noSched(A))bad.push(p.plant+" (no schedule in the data)");else out.push(A)}catch(x){bad.push(p.plant)}}return {out,bad}}
+  function table(rows,title,note){
+    return `<b>${title}</b><table><tr><th>Plant</th><th>Net DSM</th><th>DSM penalty<br>p/unit</th><th>Revenue<br>₹/unit</th></tr>${rows.map(x=>`<tr><td>${esc(x.p.plant)}</td><td>₹ ${inr(x.T.pen)}</td><td><b>${x.T.paise==null?"–":x.T.paise.toFixed(2)}</b></td><td>${x.T.rr==null?"–":x.T.rr.toFixed(3)}</td></tr>`).join("")}</table>${note?`<div class="note">${note}</div>`:""}`;
+  }
+  async function compare(ps,d){
+    const last=ps.map(p=>p.last).sort()[0],r=resolve(d,last),w=busy();
+    const {out,bad}=await rowsFor(ps,r);if(!out.length){w.innerHTML="None of them has data on those dates.";return}
+    out.sort((a,b)=>(a.T.paise-b.T.paise)||(b.T.rr-a.T.rr));
+    w.innerHTML=table(out,`Compared · ${fmtD(r.from)} to ${fmtD(r.to)}`,`Lowest DSM penalty first. Schedule vs actual: ${out.map(x=>`${esc(x.p.plant)} ${bias(x.T)==null?"–":(bias(x.T)>=0?"+":"")+bias(x.T).toFixed(1)+"%"}`).join(", ")}.${bad.length?` No data: ${esc(bad.join(", "))}.`:""}${r.note?" "+r.note:""}`);
+  }
+  async function dayWise(p,d,which){
+    const r=resolve(d||{rel:7},p.last),w=busy();
+    try{
+      const A=await MYPL.analyse(p.key,r.from,r.to),rule=A.T.rule,rows=[];
+      for(let x=A.from;x<=A.to;x=addDay(x,1)){try{rows.push({d:x,T:(await MYPL.analyse(p.key,x,x,rule)).T})}catch(e){}}
+      if(!rows.length){w.innerHTML="No data on those dates.";return}
+      const worst=[...rows].sort((a,b)=>b.T.pen-a.T.pen)[0],best=[...rows].sort((a,b)=>a.T.pen-b.T.pen||b.T.rr-a.T.rr)[0];
+      const head=which==="worst"?`Worst day: <b>${fmtD(worst.d)}</b>, Net DSM ₹ ${inr(worst.T.pen)}.<br>`:which==="best"?`Best day: <b>${fmtD(best.d)}</b>, Net DSM ₹ ${inr(best.T.pen)}, revenue realisation ₹ ${best.T.rr.toFixed(3)}/unit.<br>`:"";
+      w.innerHTML=`<b>${esc(p.plant)}</b> day by day · ${fmtD(A.from)} to ${fmtD(A.to)}<br>${head}<table><tr><th>Date</th><th>Net DSM</th><th>p/unit</th><th>₹/unit</th><th>Sched vs act</th></tr>${rows.map(x=>`<tr${x===worst&&x.T.pen>0?' style="background:#fff1f1"':""}><td>${fmtD(x.d)}</td><td>₹ ${inr(x.T.pen)}</td><td>${x.T.paise==null?"–":x.T.paise.toFixed(2)}</td><td>${x.T.rr==null?"–":x.T.rr.toFixed(3)}</td><td>${bias(x.T)==null?"–":(bias(x.T)>=0?"+":"")+bias(x.T).toFixed(1)+"%"}</td></tr>`).join("")}</table><div class="note">DSM method: ${esc(ruleName(rule))}.${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to);
+    }catch(x){w.innerHTML=`Could not work out ${esc(p.plant)}: ${esc(x.message)}.`}
+  }
+  async function monthWise(p,d){
+    const f=d&&d.from?d.from:p.first,t=d&&d.to?d.to:p.last,w=busy(),rows=[];
+    for(let m=f.slice(0,7);m<=t.slice(0,7);){const [y,mm]=m.split("-").map(Number),a=m+"-01",b=new Date(Date.UTC(y,mm,0)).toISOString().slice(0,10);
+      try{rows.push({m,A:await MYPL.analyse(p.key,a<f?f:a,b>t?t:b)})}catch(e){}
+      m=new Date(Date.UTC(y,mm,1)).toISOString().slice(0,7)}
+    if(!rows.length){w.innerHTML="No data in those months.";return}
+    const tot=rows.reduce((a,x)=>a+x.A.T.pen,0);
+    w.innerHTML=`<b>${esc(p.plant)}</b> month by month<table><tr><th>Month</th><th>Days</th><th>Net DSM</th><th>p/unit</th><th>₹/unit</th></tr>${rows.map(x=>`<tr><td>${new Date(x.m+"-01T00:00:00Z").toLocaleDateString("en-IN",{month:"short",year:"numeric",timeZone:"UTC"})}</td><td>${x.A.T.days}</td><td>₹ ${inr(x.A.T.pen)}</td><td>${x.A.T.paise==null?"–":x.A.T.paise.toFixed(2)}</td><td>${x.A.T.rr==null?"–":x.A.T.rr.toFixed(3)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td><b>₹ ${inr(tot)}</b></td><td></td><td></td></tr></table><div class="note">Each month uses the DSM rule that matches the RPC's published charges.</div>`;
+  }
+  async function topPlants(q,d,t){
+    const reg=regionOf(q),mine=/\bmy\b/.test(t);
+    let list=mine?plants().filter(p=>window.MYPL&&MYPL.has(p.key)):plants().filter(p=>(!reg||p.region===reg));
+    if(/\bqcas?\b/.test(t))list=list.filter(p=>/qca/i.test(p.plant));
+    if(!mine&&!reg)return say("Which region? e.g. <i>top 5 plants with highest DSM penalty in NRPC last week</i>, or <i>… in my plants</i>.");
+    if(!list.length)return say(mine?"Your My plants list is empty. Add plants in the My plants tab.":"No plants found.");
+    const n=Math.min(+((t.match(/\btop\s*(\d+)/)||[])[1]||5),20),low=/\b(lowest|least|best|minimum|min)\b/.test(t);
+    const last=list.map(p=>p.last).sort().pop(),r=resolve(d,last),w=busy(),out=[];let i=0;
+    let skip=0;for(const p of list){i++;if(i%10===0)w.innerHTML=`<span class="note">Working it out… ${i} of ${list.length} plants</span>`;try{const A=await MYPL.analyse(p.key,r.from,r.to);if(noSched(A))skip++;else out.push(A)}catch(e){}}
+    if(!out.length){w.innerHTML="No plant has data on those dates.";return}
+    out.sort((a,b)=>low?(a.T.paise-b.T.paise)||(b.T.rr-a.T.rr):(b.T.paise-a.T.paise)||(b.T.pen-a.T.pen));
+    w.innerHTML=table(out.slice(0,n),`${low?"Lowest":"Highest"} DSM penalty · ${mine?"my plants":reg} · ${fmtD(r.from)} to ${fmtD(r.to)}`,`${out.length} plant(s) with data were compared${skip?`; ${skip} left out because their published data has no schedule`:""}.${r.note?" "+r.note:""}`);
+  }
+  async function myPlantsAns(d){
+    const list=plants().filter(p=>window.MYPL&&MYPL.has(p.key));
+    if(!list.length)return say("Your My plants list is empty. Add plants in the My plants tab, then ask again.");
+    const last=list.map(p=>p.last).sort().pop(),r=resolve(d,last),w=busy(),{out,bad}=await rowsFor(list,r);
+    if(!out.length){w.innerHTML="None of your plants has data on those dates.";return}
+    out.sort((a,b)=>b.T.pen-a.T.pen);const tot=out.reduce((a,x)=>a+x.T.pen,0);
+    w.innerHTML=table(out,`My plants · ${fmtD(r.from)} to ${fmtD(r.to)}`,`Total Net DSM ₹ ${inr(tot)}.${bad.length?` No data: ${esc(bad.join(", "))}.`:""}${r.note?" "+r.note:""} More detail: My plants tab.`);
+  }
+  async function trasAns(p,d){
+    const w=busy();let L=[];
+    try{const r=await fetch("https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/market/tras.json?t="+Date.now(),{cache:"no-store"});if(r.ok)L=await r.json()}catch(e){}
+    const pn=norm(p.plant),f=d&&d.from,t=d&&d.to;
+    const rows=L.filter(o=>(o.plant==="*"&&(!o.region||o.region===p.region))||norm(o.plant)===pn).filter(o=>{const a=new Date(o.from*6e4).toISOString().slice(0,10);return (!f||a>=f)&&(!t||a<=t)});
+    if(!rows.length){w.innerHTML=`No TRAS down periods are recorded for <b>${esc(p.plant)}</b>${f?` from ${fmtD(f)} to ${fmtD(t)}`:""}.`;return}
+    const hm=m=>new Date(m*6e4).toISOString().slice(11,16),dd=m=>new Date(m*6e4).toISOString().slice(0,10);
+    const hrs=rows.reduce((a,o)=>a+(o.to-o.from)/60,0);
+    w.innerHTML=`<b>TRAS down · ${esc(p.plant)}</b>: ${rows.length} period(s), ${inr(hrs,2)} hours<table><tr><th>Date</th><th>From</th><th>To</th></tr>${rows.slice(0,60).map(o=>`<tr><td>${fmtD(dd(o.from))}</td><td>${hm(o.from)}</td><td>${hm(o.to)==="00:00"?"24:00":hm(o.to)}</td></tr>`).join("")}</table>${rows.length>60?`<div class="note">First 60 shown; add dates to narrow it.</div>`:""}`;
+  }
+  function countPlants(q){
+    const reg=regionOf(q),ps=plants().filter(p=>!reg||p.region===reg),qc=ps.filter(p=>/qca/i.test(p.plant)).length;
+    say(`${reg?reg:"The library"} has <b>${ps.length}</b> plants with published data${reg?"":` (NRPC ${plants().filter(p=>p.region==="NRPC").length}, WRPC ${plants().filter(p=>p.region==="WRPC").length}, SRPC ${plants().filter(p=>p.region==="SRPC").length})`}, of which ${qc} are QCAs.`);
+  }
+  // several plants named in one question ("A vs B", "A and B")
+  function plantsInParts(q){
+    const parts=q.split(/\s+(?:vs\.?|versus|and|&|with)\s+|,|\bcompare\b/i).map(s=>s.trim()).filter(s=>s.length>=3),out=[];
+    for(const s of parts){const f=findPlants(s);if(f.length===1&&!out.includes(f[0]))out.push(f[0])}
+    return out;
+  }
   function help(){
     say(`I answer from the published RPC data in this app. You can ask, for example:
-      <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> (Net DSM, DSM penalty, revenue realisation)
-      <br>• <i>Best QCA at Fatehgarh last week</i>
+      <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> or <i>AREH5 FTG2 on 6 Nov</i>
+      <br>• <i>Day wise DSM of MAL FTG2 last week</i> · <i>worst day for AREH5 FTG2 in October</i>
+      <br>• <i>Month wise DSM of MAL FTG2</i>
+      <br>• <i>Compare MAL FTG2 vs AREH5 FTG2 last week</i>
+      <br>• <i>Best QCA at Fatehgarh last week</i> · <i>top 5 plants with highest DSM penalty in NRPC last week</i>
+      <br>• <i>My plants DSM last week</i>
+      <br>• <i>TRAS periods of AGE24AL KPS1 in November</i>
       <br>• <i>Which dates are missing in WRPC</i>
       <br>• <i>Data available for Khavda PS1</i>
       <br>• <i>Latest data date</i>
       <br>• <i>IEX DAM price 2 Dec</i>
-      <br>• <i>List plants in SRPC with karur</i>
-      <br><span class="note">Dates can be written as 5 Nov, 05-11-2026 or 2026-11-05; "last week" and a month name (e.g. "in October") also work. Without dates I use the last 7 days with data.</span>`);
+      <br>• <i>List plants in SRPC with karur</i> · <i>how many plants in WRPC</i>
+      <br>• <i>What is revenue realisation</i> (also Net DSM, DSM penalty, Temporary Band, AvC, TRAS, QCA …)
+      <br><span class="note">Dates: 5 Nov, 05-11-2026, 2026-11-05, 1 to 7 Nov, in October, last week, last 10 days, this month, last month, this year (also pichle hafte, is mahine, kal). Without dates I use the last 7 days with data.</span>`);
   }
   async function answer(q){
     say(esc(q),"u");
     try{
       if(window.REHIST)await REHIST.ready();
       const t=q.toLowerCase(),d=dates(q);
-      if(/^\s*(hi|hello|help|\?|what can you|how to)/.test(t)||/\bhelp\b/.test(t))return help();
+      if(/^\s*(hi|hello|hey|namaste|help|\?|what can you|how to)/.test(t)||/\bhelp\b/.test(t))return help();
+      if(/\b(what is|what's|whats|meaning|explain|define|definition|kya hota|kya hai|matlab)\b/.test(t)&&!(d&&!d.rel)&&glossary(t))return;
+      if(/how many plants|number of plants|kitne plant/.test(t))return countPlants(q);
       if(/\b(iex|dam|gdam|rtm)\b/.test(t)&&/price|rate|mcp|iex/.test(t))return iex(q,d);
       if(/missing|not uploaded|gaps?\b|no data/.test(t))return missing(q,d);
       if(/latest|last date|up to which|updated|till when/.test(t)&&!findPlants(q).length)return latest();
-      if(/\b(best|lowest|compare|which)\b.*\bqcas?\b|\bqcas?\b.*\b(best|lowest|compare)\b/.test(t))return bestQca(q,d);
+      if(/\bmy plants?\b/.test(t)&&!/\b(top|highest|lowest|worst|best)\b/.test(t))return myPlantsAns(d);
+      if(/\b(best|lowest|compare|which)\b.*\bqcas?\b|\bqcas?\b.*\b(best|lowest|compare)\b/.test(t)&&!/\btop\s*\d/.test(t))return bestQca(q,d);
+      if(/\b(top\s*\d*|highest|most|worst|maximum|lowest|least|minimum)\b/.test(t)&&/\b(plants?|qcas?|spvs?)\b/.test(t)&&!/\bday\b/.test(t))return topPlants(q,d,t);
       if(/\b(list|find|search)\b|\bplants in\b/.test(t))return listPlants(q);
+      if(/\b(vs\.?|versus|compare)\b|\band\b/.test(t)){const two=plantsInParts(q);if(two.length>=2)return compare(two,d)}
       const ps=findPlants(q);
       if(!ps.length)return say(`I could not find a plant in that question. Type part of its name as the RPC writes it (e.g. <i>Adani Green Energy 25</i> or <i>Fatehgarh2</i>), or ask <i>help</i> to see what I can answer.`);
-      if(/available|which dates|data for|period|from when/.test(t)&&!/dsm|penalty|revenue/.test(t))return available(ps);
+      if(/available|which dates|data for|from when|kab se/.test(t)&&!/dsm|penalty|revenue|tras/.test(t))return available(ps);
       if(ps.length>1){const id="c"+Math.random().toString(36).slice(2,8);
         say(`Several plants match. Which one?<div class="acts" id="${id}">${ps.map((p,i)=>`<button type="button" data-i="${i}">${esc(p.plant)} (${p.region})</button>`).join("")}</div>`);
-        setTimeout(()=>document.getElementById(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{const p=ps[+b.dataset.i];say(esc(p.plant),"u");plantAnswer(p,d)}),0);return}
-      return plantAnswer(ps[0],d);
+        setTimeout(()=>document.getElementById(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{const p=ps[+b.dataset.i];say(esc(p.plant),"u");route(p)}),0);return}
+      return route(ps[0]);
+      function route(p){
+        if(/\btras\b/.test(t))return trasAns(p,d);
+        if(/worst\s*day|highest\s*day|max(?:imum)?\s*dsm\s*day|sabse\s*zyada/.test(t))return dayWise(p,d,"worst");
+        if(/best\s*day|lowest\s*day/.test(t))return dayWise(p,d,"best");
+        if(/day\s*-?\s*wise|daily|each\s*day|per\s*day|date\s*-?\s*wise|din\s*wise/.test(t))return dayWise(p,d);
+        if(/month\s*-?\s*wise|monthly|each\s*month|per\s*month/.test(t))return monthWise(p,d&&!d.rel&&d.relMonth==null?d:null);
+        return plantAnswer(p,d);
+      }
     }catch(x){say("Sorry, something went wrong: "+esc(x.message))}
   }
   /* ---------- panel ---------- */
@@ -5758,7 +5875,7 @@ drawList();
   g("bot_x").onclick=()=>toggle(false);
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!g("bot_box").classList.contains("hide"))toggle(false)});
   g("bot_form").onsubmit=e=>{e.preventDefault();const q=g("bot_in").value.trim();if(!q)return;g("bot_in").value="";answer(q)};
-  const chips=["Latest data date","Missing dates","Best QCA at Fatehgarh last week","IEX DAM price","Help"];
+  const chips=["Latest data date","Missing dates","My plants DSM last week","Best QCA at Fatehgarh last week","Top 5 plants with highest DSM penalty in NRPC last week","What is revenue realisation","Help"];
   g("bot_chips").innerHTML=chips.map(c=>`<button type="button">${esc(c)}</button>`).join("");
   g("bot_chips").querySelectorAll("button").forEach(b=>b.onclick=()=>answer(b.textContent));
 })();
