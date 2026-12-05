@@ -65,7 +65,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 </head>
 <body>
 <div class="wrap">
-<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE plants map</button></div>
+<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE CTU Connected plants map</button></div>
 <div id="steps" class="note" style="margin:-6px 0 14px"><b>Workflow:</b> <button class="alt" data-go="t6" style="padding:4px 10px">1. Plant region and regional import</button> → <button class="alt" data-go="t5-1" style="padding:4px 10px">2. QCA DSM engine</button> → <button class="alt" data-go="t5-3" style="padding:4px 10px">3. Deviation analysis &amp; RCA</button> → <button class="alt" data-go="t5-4" style="padding:4px 10px">4. Weather model comparison</button></div>
 <div id="p1">
 <h1>Solar &amp; wind in 96 time blocks</h1>
@@ -268,7 +268,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 .re-leg{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:4px}.re-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
 </style>
 <div class="card">
- <h2 style="margin:0 0 4px">India RE plants – capacity map</h2>
+ <h2 style="margin:0 0 4px">India RE CTU Connected plants – capacity map</h2>
  <p class="note" style="margin:0"><b id="re_np">—</b> wind and solar plants in the Northern, Western and Southern regions add up to <b id="re_cap">—</b> MW. Click a state on the map to see its plants.</p>
  <div class="re-tiles" id="re_reg"></div>
 </div>
@@ -4026,7 +4026,7 @@ const POOL_B64="PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPGhlYWQ+CjxtZXRhIGNo
 let poolLoaded=false;document.getElementById("t7").addEventListener("click",()=>{if(poolLoaded)return;poolLoaded=true;document.getElementById("poolf").srcdoc=new TextDecoder().decode(Uint8Array.from(atob(POOL_B64),c=>c.charCodeAt(0)))});
 </script>
 <script id="kd-remap">
-// ===== India RE plants – capacity map (data embedded from the RE plants dashboard) =====
+// ===== India RE CTU Connected plants – capacity map (data embedded from the RE plants dashboard) =====
 (function(){
   const $e=id=>document.getElementById(id);
   function csv(t){const rows=[];let r=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];
