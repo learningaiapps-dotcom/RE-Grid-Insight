@@ -5137,9 +5137,9 @@ drawList();
   const regionFirst=R=>(window.REHIST?REHIST.plants():[]).filter(p=>p.region===R&&!p.added).map(p=>p.first).sort()[0]||"";
   function incDates(){
     const box=g("qp_inc"),ps=chosen();box.classList.toggle("hide",!ps.length);if(!ps.length)return;
-    box.innerHTML=`<b>QCA incorporation date</b> <span class="note">(first date the QCA appears in the RPC files with schedule and actual)</span>
-      <table class="qp-inc" style="border-collapse:collapse;margin-top:4px;width:auto">${ps.map(p=>{const d=p.since||p.first,old=d<=regionFirst(p.region);
-        return `<tr><td style="padding:2px 14px 2px 0"><b>${esc(p.plant)}</b> <span class="note">${p.region}</span></td><td style="padding:2px 0">${old?"on or before ":""}<b>${fdt(d)}</b>${old?` <span class="note">(${p.region} data in the app starts ${fdt(regionFirst(p.region))})</span>`:""}${p.since?"":` <span class="note">(listed from this date, but the RPC files show no schedule and actual for it)</span>`}${stale(p)?` <span style="color:#b45309">· last data ${fdt(p.last)}</span>`:""}</td></tr>`}).join("")}</table>`;
+    box.title="Incorporation date: first date the QCA appears in the RPC files with schedule and actual";
+    box.innerHTML=`<b>QCA incorporation date:</b> `+ps.map(p=>{const d=p.since||p.first,old=d<=regionFirst(p.region);
+      return `<span style="white-space:nowrap"><b>${esc(p.plant)}</b> <span class="note">(${p.region})</span> ${old?"on or before ":""}<b>${fdt(d)}</b>${p.since?"":` <span class="note">(no schedule and actual)</span>`}${stale(p)?` <span style="color:#b45309">· last data ${fdt(p.last)}</span>`:""}</span>`}).join(` <span class="note">&nbsp;|&nbsp;</span> `);
   }
   g("qp_list").addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;
     if(e.target.checked){if(picked.size>=6){e.target.checked=false;return msg("Up to 6 QCAs can be compared at once.",true)}picked.add(k)}else picked.delete(k);
