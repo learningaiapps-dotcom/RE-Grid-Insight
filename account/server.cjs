@@ -109,6 +109,11 @@ http.createServer(async(req,res)=>{
         if(p==='/login'){cookie(data.access_token,data.expires_in);await api('/rest/v1/rpc/regrid_consent',data.access_token,'POST',{ver:TERMS_VERSION}).catch(()=>{})}
         return json({});
       }
+      if(p==='/reset-link'){
+        // the recovery email's link brings a one-time session token: set the new password with it
+        if(typeof b.token!=='string'||!/^[A-Za-z0-9_.-]{20,4096}$/.test(b.token)||typeof b.password!=='string'||b.password.length<6||b.password.length>128){res.statusCode=400;return json({message:'Enter a new password with at least 6 characters.'})}
+        await api('/auth/v1/user',b.token,'PUT',{password:b.password});return json({});
+      }
       if(p==='/reset'){
         const session=await api('/auth/v1/verify',null,'POST',{type:'recovery',email:b.email,token:b.code});
         await api('/auth/v1/user',session.access_token,'PUT',{password:b.password});return json({});

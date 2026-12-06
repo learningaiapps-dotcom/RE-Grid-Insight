@@ -121,4 +121,31 @@ for (const b of document.querySelectorAll('[data-action]')) b.onclick = () => ru
   if (b.dataset.action !== 'logout' && !el('email').reportValidity()) return;
   await complete(b.dataset.action);
 });
-run(render);
+// Links from the emails come back with details after "#": a recovery link lets the user set a new password here,
+// a confirmation link just confirms the email; an expired link explains what to do.
+function emailLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.get('access_token') && !h.get('error') && !h.get('error_description')) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const msg = t => { el('message').textContent = t; };
+  if (h.get('error') || h.get('error_description')) {
+    msg((h.get('error_description') || 'This email link did not work').replace(/\+/g, ' ') + '. Links work once and expire after a while: under "Forgot password?" ask for a new email, then use the newest one.');
+    return;
+  }
+  const token = h.get('access_token'), type = h.get('type');
+  if (type === 'recovery') {
+    let who = '';
+    try { who = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) {}
+    if (who) { el('lr-email').textContent = who; el('email').value = who; }
+    el('credentials').hidden = true; el('recovery').hidden = true; el('linkreset').hidden = false;
+    el('linkreset').onsubmit = ev => { ev.preventDefault(); run(async () => {
+      await post('reset-link', {token, password: el('lr-pass').value});
+      el('lr-pass').value = ''; el('linkreset').hidden = true; el('credentials').hidden = false; el('recovery').hidden = false;
+      msg('Password updated. Sign in with your email and the new password.');
+    }); };
+    msg('');
+    return;
+  }
+  msg('Your email is confirmed. Sign in with your email and password.');
+}
+run(async () => { await render(); emailLink(); });

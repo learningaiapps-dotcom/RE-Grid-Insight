@@ -18,6 +18,12 @@
   <div class="workspace">
     <section id="login" aria-labelledby="login-title">
       <header class="intro"><h2 id="login-title">Sign in</h2><p>Use your email to access your workspace.</p></header>
+      <form id="linkreset" hidden>
+        <p><b>Set a new password</b> for <span id="lr-email">your account</span>.</p>
+        <label for="lr-pass">New password</label>
+        <input id="lr-pass" type="password" autocomplete="new-password" minlength="6" required>
+        <button class="primary" type="submit">Save new password</button>
+      </form>
       <form id="credentials">
         <label for="email">Email address</label>
         <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required>
