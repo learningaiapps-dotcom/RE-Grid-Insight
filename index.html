@@ -4683,6 +4683,9 @@ drawList();
     const csv=async n=>{try{const r=await fetch(MKT+n+".csv.gz?t="+v,{cache:"no-store"});if(!r.ok)return [];return KD.parseCSV(await gz(r)).slice(1).filter(x=>x.length>2)}catch(e){return []}};
     SH.tras=[];SH.freq=[];SH.iex={};
     if(k.tras&&k.tras.rows)try{const r=await fetch(MKT+"tras.json?t="+v,{cache:"no-store"});SH.tras=r.ok?(await r.json()).map(o=>({...o,shared:true})):[]}catch(e){}
+    // TRAS periods built into the app (from the RPC TRAS sheets); Admin-shared periods for the same plant and time win
+    try{const r=await fetch("data/history/tras-base.json",{cache:"no-cache"});if(r.ok){const have=new Set(SH.tras.map(o=>o.plant+"|"+o.from+"|"+o.to));
+      for(const o of await r.json())if(!have.has(o.plant+"|"+o.from+"|"+o.to))SH.tras.push({...o,shared:true})}}catch(e){}
     if(k.freq&&k.freq.rows)SH.freq=(await csv("freq")).map(r=>[r[0],+r[1],r[2],r[3],r[4],+r[5]]);
     for(const m of ["dam","gdam","rtm"])if(k["iex_"+m]&&k["iex_"+m].rows)SH.iex[m]=(await csv("iex_"+m)).map(r=>[r[0],+r[1],+r[2],r[3]===""?null:+r[3]]);
   }
@@ -4693,7 +4696,7 @@ drawList();
     S.freq=SH.freq.filter(r=>!own.has(r[0]+"|"+r[1]+"|"+norm(r[3])+"|"+r[4])).concat(S.ownFreq);
     S.iex={};for(const m of ["dam","gdam","rtm"]){const o=S.ownIex[m]||[],od=new Set(o.map(r=>r[0]));S.iex[m]=(SH.iex[m]||[]).filter(r=>!od.has(r[0])).concat(o).sort((a,b)=>a[0].localeCompare(b[0])||a[1]-b[1])}
     window.IEXPRICES=S.iex;
-    const two=(sh,own,unit)=>sh||own?[sh?`${inr(sh)} ${unit} shared by the Admin`:"",own?`${inr(own)} of yours (saved in this browser)`:""].filter(Boolean).join(" + "):"";
+    const two=(sh,own,unit)=>sh||own?[sh?`${inr(sh)} ${unit} shared with all users`:"",own?`${inr(own)} of yours (saved in this browser)`:""].filter(Boolean).join(" + "):"";
     msg("pc_omsg",S.out.length?`${S.out.length} TRAS down period(s) loaded: ${two(SH.tras.length,S.ownOut.length,"period(s)")}.`:"No TRAS down uploaded by the Admin yet.");
     msg("pc_fmsg",S.freq.length?`${inr(S.freq.length)} frequency value(s) loaded: ${two(SH.freq.length,S.ownFreq.length,"value(s)")}.`:"No frequency uploaded by the Admin yet.");
     const parts=["dam","gdam","rtm"].map(m=>{const d=new Set(S.iex[m].map(r=>r[0]));return d.size?`${m.toUpperCase()} ${d.size} day(s)`:""}).filter(Boolean);
@@ -5828,6 +5831,8 @@ drawList();
   async function trasAns(p,d){
     const w=busy();let L=[];
     try{const r=await fetch("https://oudlmrnefxlwixzmjpvq.supabase.co/storage/v1/object/public/history/market/tras.json?t="+Date.now(),{cache:"no-store"});if(r.ok)L=await r.json()}catch(e){}
+    try{const r=await fetch("data/history/tras-base.json",{cache:"no-cache"});if(r.ok){const have=new Set(L.map(o=>o.plant+"|"+o.from+"|"+o.to));for(const o of await r.json())if(!have.has(o.plant+"|"+o.from+"|"+o.to))L.push(o)}}catch(e){}
+    L.sort((a,b)=>a.from-b.from);
     const pn=norm(p.plant),f=d&&d.from,t=d&&d.to;
     const rows=L.filter(o=>(o.plant==="*"&&(!o.region||o.region===p.region))||norm(o.plant)===pn).filter(o=>{const a=new Date(o.from*6e4).toISOString().slice(0,10);return (!f||a>=f)&&(!t||a<=t)});
     if(!rows.length){w.innerHTML=`No TRAS down periods are recorded for <b>${esc(p.plant)}</b>${f?` from ${fmtD(f)} to ${fmtD(t)}`:""}.`;return}
