@@ -681,6 +681,8 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
   <div id="qp_myA" class="hide qp-my"></div><div id="qp_myB" class="hide qp-my"></div>
   <p class="note" style="margin:4px 0 0" id="qp_rng">Tick the QCAs to see the dates with published data.</p>
+  <style>#qp_inc table.qp-inc td{text-align:left;border:0;border-top:1px solid var(--line);padding:3px 18px 3px 0;white-space:normal;font-size:13px}</style>
+  <div id="qp_inc" class="hide" style="margin:8px 0 2px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid #6d3f6b;border-radius:6px;font-size:13px"></div>
   <style>#qp_list h4{margin:12px 0 4px;font-size:14px}#qp_list .qp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 16px}#qp_list label{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}#qp_list input{flex:none;width:17px;height:17px;margin:2px 0 0}</style>
   <div id="qp_list" style="margin-top:4px"></div>
   <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="qp_common" checked> Only dates every chosen QCA has (fair comparison)</label>
@@ -5126,10 +5128,22 @@ drawList();
       return (a.length?`<h4>${R}</h4><div class="qp-g">${a.map(item).join("")}</div>`:"")+(bs.length?`<h4>${R} · BESS QCAs</h4><div class="qp-g">${bs.map(item).join("")}</div>`:"")}).join("")
       +`<p class="note" style="margin-top:6px">The list is built from the uploaded RPC data: any entity with “QCA” in its name appears here by itself. A QCA that stopped (dissolved or merged) keeps its dates and is marked “no recent data” after 30 days without data.</p>`:`<p class="note">No published QCA data found.</p>`;
     if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen());
+    incDates();
+  }
+  // QCA incorporation date: first date the QCA appears in the RPC files with schedule and actual.
+  // If that is the first date stored for the whole region, the QCA may be older: shown as "on or before".
+  const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const fdt=d=>{const[y,m,dd]=d.split("-");return `${+dd} ${MON[m-1]} ${y}`};
+  const regionFirst=R=>(window.REHIST?REHIST.plants():[]).filter(p=>p.region===R&&!p.added).map(p=>p.first).sort()[0]||"";
+  function incDates(){
+    const box=g("qp_inc"),ps=chosen();box.classList.toggle("hide",!ps.length);if(!ps.length)return;
+    box.innerHTML=`<b>QCA incorporation date</b> <span class="note">(first date the QCA appears in the RPC files with schedule and actual)</span>
+      <table class="qp-inc" style="border-collapse:collapse;margin-top:4px;width:auto">${ps.map(p=>{const d=p.since||p.first,old=d<=regionFirst(p.region);
+        return `<tr><td style="padding:2px 14px 2px 0"><b>${esc(p.plant)}</b> <span class="note">${p.region}</span></td><td style="padding:2px 0">${old?"on or before ":""}<b>${fdt(d)}</b>${old?` <span class="note">(${p.region} data in the app starts ${fdt(regionFirst(p.region))})</span>`:""}${p.since?"":` <span class="note">(listed from this date, but the RPC files show no schedule and actual for it)</span>`}${stale(p)?` <span style="color:#b45309">· last data ${fdt(p.last)}</span>`:""}</td></tr>`}).join("")}</table>`;
   }
   g("qp_list").addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;
     if(e.target.checked){if(picked.size>=6){e.target.checked=false;return msg("Up to 6 QCAs can be compared at once.",true)}picked.add(k)}else picked.delete(k);
-    msg("");if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen())});
+    msg("");if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen());incDates()});
   g("qp_reg").onchange=draw;
   async function start(){
     if(started)return;started=true;

@@ -25,12 +25,14 @@ function plantIssues(txt, dates) {
   for (const d of dates) { const o = per.get(d); if (!o) continue; if (iS >= 0 && o.s < o.n / 2) noS.push(d); if (iA >= 0 && o.a < o.n / 2) noA.push(d); if (o.n < 96) part.push(d); }
   const miss = [];
   if (dates.length) for (let t = Date.parse(dates[0]); t <= Date.parse(dates[dates.length - 1]); t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); if (!per.has(d)) miss.push(d); }
+  const since = dates.find(d => { const o = per.get(d); return o && (iS < 0 || o.s >= o.n / 2) && (iA < 0 || o.a >= o.n / 2); });
   const r = {};
   if (noS.length) r.nosched = {n: noS.length, ranges: toRanges(noS)};
   if (noA.length) r.noact = {n: noA.length, ranges: toRanges(noA)};
   if (miss.length) r.missing = {n: miss.length, ranges: toRanges(miss)};
   if (part.length) r.partial = {n: part.length, ranges: toRanges(part)};
-  return Object.keys(r).length ? r : undefined;
+  // since: first date with both schedule and actual (for a QCA: when it started operating as QCA)
+  return {issues: Object.keys(r).length ? r : undefined, since};
 }
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
@@ -198,7 +200,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
         const txt = zlib.gunzipSync(readFileSync(path.join(root, "data", "history", pl.file))).toString("utf8");
         const dates = [...new Set(txt.split("\n").slice(1).map(l => l.slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
         cov.plants.push({region: pl.region, plant: pl.plant, ranges: toRanges(dates)});
-        pl.issues = plantIssues(txt, dates);
+        const pi = plantIssues(txt, dates); pl.issues = pi.issues; if (pi.since) pl.since = pi.since;
       } catch (e) { cov.plants.push({region: pl.region, plant: pl.plant, ranges: [], error: e.message}); }
     }
     writeFileSync(path.join(out, "data", "history", "coverage.json"), JSON.stringify(cov));
