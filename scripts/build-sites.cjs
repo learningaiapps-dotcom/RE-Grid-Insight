@@ -34,6 +34,16 @@ function plantIssues(txt, dates) {
   // since: first date with both schedule and actual (for a QCA: when it started operating as QCA)
   return {issues: Object.keys(r).length ? r : undefined, since};
 }
+// The ISTS pooling stations (lines, ICTs, evacuation capacity) as JSON, read from the map page, for the Ask bot
+function poolingStations() {
+  const t = require("node:fs").readFileSync(path.join(__dirname, "..", "data", "ists-pooling-stations.html"), "utf8");
+  const i = t.indexOf('[{"name":"'); if (i < 0) return [];
+  let d = 0, str = false, esc = false, j = i;
+  for (; j < t.length; j++) { const c = t[j];
+    if (str) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true; else if (c === "[" || c === "{") d++; else if (c === "]" || c === "}") { d--; if (!d) break; } }
+  return JSON.parse(t.slice(i, j + 1)).map(({x, y, ...k}) => k);
+}
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = name => readFileSync(path.join(root, name), "utf8");
@@ -174,7 +184,10 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
     panels = maps;
     libraries = "";
     assets = ["data/ists-pooling-stations.html"];
-    scripts = between(html, '<script type="text/plain" id="re_d_plants">', '<script src="task-picker.js" defer>');
+    scripts = between(html, '<script type="text/plain" id="re_d_plants">', '<script src="task-picker.js" defer>') +
+      // the Ask bot (grid questions here: lines, ICTs, evacuation capacity of pooling stations)
+      between(html, '<style id="kd-bot-css">', '<script id="kd-bot">') +
+      between(html, '<script id="kd-bot">', '</script>') + '</script>\n';
   } else {
     panels = workflow + dsm;
     libraries = chartAndExcel;
@@ -189,6 +202,10 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
     const dest = path.join(out, asset);
     mkdirSync(path.dirname(dest), {recursive:true});
     copyFileSync(path.join(root, asset), dest);
+  }
+  if (site.id === "dsm" || site.id === "maps") {
+    mkdirSync(path.join(out, "data"), {recursive: true});
+    writeFileSync(path.join(out, "data", "pooling.json"), JSON.stringify(poolingStations()));
   }
   // Stored NRPC / WRPC / SRPC history used by "Stored history" in the regional imports tab.
   if (site.id === "dsm") {

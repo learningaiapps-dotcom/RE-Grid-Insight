@@ -5601,6 +5601,10 @@ drawList();
 // ===== Ask bot (no AI): answers set kinds of questions from the data already in the app =====
 (function(){
   const g=id=>document.getElementById(id);if(!g("bot_btn"))return;
+  // on the Grid Map site the bot answers grid questions only
+  if(!window.REHIST){const sm=document.querySelector("#bot_btn .bot-t small");if(sm)sm.textContent="Lines, MW, pooling stations";
+    const tp=g("bot_tip");if(tp&&tp.firstChild)tp.firstChild.nodeValue="👋 Hi! Ask me things like ";const b=tp&&tp.querySelector("b");if(b)b.textContent="“How many lines evacuate from KPS 1?”";
+    const i=g("bot_in");if(i)i.placeholder="e.g. How many MW can be evacuated from KPS 1?"}
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const inr=(v,d=0)=>(+v||0).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
   const lakh=v=>"₹ "+inr(v/1e5,2)+" lakh";
@@ -5851,7 +5855,10 @@ drawList();
     return out;
   }
   function help(){
-    say(`I answer from the published RPC data in this app. You can ask, for example:
+    const gridEx=`<br>• <i>How many lines evacuate from KPS 1</i> · <i>how many MW can be evacuated from Bhadla-II</i>
+      <br>• <i>Free capacity at Fatehgarh-III</i> · <i>ICTs at KPS 2</i> · <i>Khavda complex capacity</i>`;
+    if(!window.REHIST)return say(`I answer grid questions from the ISTS pooling-station map. You can ask, for example:${gridEx}<br><span class="note">For DSM questions use the DSM & Data Processing site.</span>`);
+    say(`I answer from the published RPC data in this app. You can ask, for example:${gridEx}
       <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> or <i>AREH5 FTG2 on 6 Nov</i>
       <br>• <i>Day wise DSM of MAL FTG2 last week</i> · <i>worst day for AREH5 FTG2 in October</i>
       <br>• <i>Month wise DSM of MAL FTG2</i>
@@ -5867,12 +5874,97 @@ drawList();
       <br>• <i>What is revenue realisation</i> (also Net DSM, DSM penalty, Temporary Band, AvC, TRAS, QCA …)
       <br><span class="note">Dates: 5 Nov, 05-11-2026, 2026-11-05, 1 to 7 Nov, in October, last week, last 10 days, this month, last month, this year (also pichle hafte, is mahine, kal). Without dates I use the last 7 days with data.</span>`);
   }
+  /* ---------- grid: ISTS pooling stations (lines, ICTs, evacuation capacity), from the pooling-station map ---------- */
+  let ST=null;
+  async function stations(){if(ST)return ST;try{const r=await fetch("data/pooling.json",{cache:"no-cache"});ST=r.ok?await r.json():[]}catch(e){ST=[]}return ST}
+  const ROM={i:1,ii:2,iii:3,iv:4,v:5,vi:6};
+  // spoken forms of a station name: "KPS-1", "Khavda PS-1", "Bhadla-II" (= Bhadla 2) ...
+  function aliases(st){
+    const out=new Set();
+    for(let piece of st.name.split(/\/|\(|\)|,/)){
+      piece=piece.replace(/\b(GIS|PG|New|AIS|near.*|Section.*|Sec.*|Onshore.*)\b/gi," ").replace(/\b(PS|S\/s|Ss|S\/S)\b/g," ").trim();
+      if(!/[a-z]/i.test(piece)||piece.length<3)continue;
+      const toks=piece.toLowerCase().replace(/([a-z])(\d)/g,"$1 $2").split(/[^a-z0-9]+/).filter(Boolean).map(x=>ROM[x]!=null&&piece.toLowerCase().split(/[^a-z0-9]+/).indexOf(x)>0?String(ROM[x]):x);
+      if(toks.length)out.add(toks.join(" "));
+    }
+    // "Bhadla-IV / Bhadla-V" style: also the bare second number
+    return [...out];
+  }
+  const aliasRe=a=>{const t=a.split(" "),last=t[t.length-1];
+    const parts=t.map(x=>/^\d+$/.test(x)?`(?:${x}|${Object.keys(ROM).find(k=>ROM[k]==x)||x})`:x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+    // "ps" may also be written "pooling station"; a bare name must not be followed by a number (Bhadla vs Bhadla 2)
+    return new RegExp("\\b"+parts.join("(?:[\\s\\-_]*(?:ps|p\\.s\\.|pooling\\s*station|s\\/s|sub\\s*-?station))?[\\s\\-_]*")+(/^\d+$/.test(last)?"\\b":"\\b(?![\\s\\-]*(?:\\d|ii?i?|iv|vi?)\\b)"),"i")};
+  async function findStations(q){
+    const L=await stations(),hits=[];
+    for(const st of L){let best=0;for(const a of aliases(st))if(aliasRe(a).test(q))best=Math.max(best,a.length);if(best)hits.push({st,best})}
+    hits.sort((a,b)=>b.best-a.best);
+    if(!hits.length)return [];
+    const top=hits[0].best;return hits.filter(h=>h.best===top).map(h=>h.st);
+  }
+  const fmtMW=v=>inr(v||0)+" MW";
+  function evacTable(e){
+    if(!e)return `<div class="note">Evacuation capacity is not listed for this station in CTUIL Annex-C.</div>`;
+    if(e.planned)return `<div>Evacuation: <b>${fmtMW(e.sg)}</b> connectivity granted; the transmission system is yet to be decided.${e.note?` <span class="note">${esc(e.note)}</span>`:""}</div>`;
+    return `<table><tr><th></th><th>Capacity</th><th>Granted</th><th>Free</th></tr>
+      <tr><td>Solar hours</td><td>${fmtMW((e.sg||0)+(e.sm||0))}</td><td>${fmtMW(e.sg)}</td><td>${fmtMW(e.sm)}</td></tr>
+      <tr><td>Non-solar hours</td><td>${fmtMW((e.nsg||0)+(e.nsm||0))}</td><td>${fmtMW(e.nsg)}</td><td>${fmtMW(e.nsm)}</td></tr></table>${e.note?`<div class="note">${esc(e.note)}</div>`:""}`;
+  }
+  const lineList=L=>L.length?`<ul style="margin:3px 0 0 16px;padding:0">${L.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+  async function gridAns(q,sts){
+    const t=q.toLowerCase(),st=sts[0];
+    if(sts.length>1){const id="s"+Math.random().toString(36).slice(2,8);
+      say(`Several pooling stations match. Which one?<div class="acts" id="${id}">${sts.map((x,i)=>`<button type="button" data-i="${i}">${esc(x.name)}</button>`).join("")}</div>`);
+      setTimeout(()=>document.getElementById(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{const x=sts[+b.dataset.i];say(esc(x.name),"u");gridAns(q,[x])}),0);return}
+    const wantLines=/\blines?\b|circuits?|ckts?|corridors?|connected to|evacuat\w*\s+(?:line|through|via)|kitni line/.test(t);
+    const wantMW=/\bmw\b|capacity|evacuat|margin|free|spare|granted|connectivity|kitna/.test(t);
+    const wantICT=/\bict|mva|transformer|kv\b|voltage/.test(t);
+    const all=!wantLines&&!wantMW&&!wantICT;
+    const head=`<b>${esc(st.name)}</b> <span class="note">${esc(st.region)} · ${esc(st.state)} · ${esc(st.status)}</span>`;
+    const parts=[];
+    if(wantLines||all){
+      const ck=st.existing.reduce((n,x)=>n+(/\b(\d+)\s*x\s*D\/c|2\s*x\s*D\/c/i.test(x)?4:/D\/c/i.test(x)?2:/S\/c/i.test(x)?1:0),0);
+      parts.push(`<div style="margin-top:4px"><b>${st.existing.length} existing line(s)</b>${ck?` (${ck} circuits)`:""}${st.existing.length?":":"."}${lineList(st.existing)}</div>`);
+      const isLine=x=>/\bkV\b.*\b[DS]\/c\b|bipole|LILO|–.*\bkV\b/i.test(x)&&!/\bICT\b|STATCOM|bays?\b/i.test(x);
+      const upL=st.upcoming.filter(isLine),upO=st.upcoming.filter(x=>!isLine(x));
+      parts.push(`<div style="margin-top:4px"><b>${upL.length} planned / under-construction line(s)</b>${upL.length?":":"."}${lineList(upL)}</div>`);
+      if(upO.length)parts.push(`<div style="margin-top:4px">Other planned works (ICTs, STATCOMs, bays):${lineList(upO)}</div>`);
+      if(st.existing.some(x=>/D\/c/i.test(x)))parts.push(`<div class="note">D/c = double circuit (2 circuits on one tower line).</div>`);
+    }
+    if(wantMW||all){parts.push(`<div style="margin-top:6px"><b>Power evacuation capacity</b>${evacTable(st.evac)}</div>`);
+      const L=(await stations()).filter(x=>x.complex&&x.complex===st.complex);
+      if(L.length>1&&!st.evac?.planned){const s={sg:0,sm:0,nsg:0,nsm:0};for(const x of L)if(x.evac)for(const k in s)s[k]+=x.evac[k]||0;
+        parts.push(`<div class="note">Whole ${esc(st.complex)} complex (${L.length} stations): ${fmtMW(s.sg+s.sm)} in solar hours (${fmtMW(s.sm)} free), ${fmtMW(s.nsg+s.nsm)} in non-solar hours (${fmtMW(s.nsm)} free).</div>`)}}
+    if(wantICT||all)parts.push(`<div style="margin-top:4px">Voltage: <b>${esc(st.kv)}</b> · Transformers (ICTs): <b>${esc(st.mva)}</b> · Owner: ${esc(st.owner)}</div>`);
+    say(head+parts.join("")+`<div class="note" style="margin-top:4px">Source: ISTS pooling-station map (${esc(st.remarks||"CTUIL")}). Check CTUIL for the latest.</div>`);
+  }
+  // a whole complex ("Khavda", "Bhadla complex"): totals and the stations in it
+  async function complexAns(q){
+    const L=await stations(),t=q.toLowerCase();
+    const names=[...new Set(L.map(x=>x.complex).filter(Boolean))];
+    const c=names.find(n=>new RegExp("\\b"+n.split(/[\s(]/)[0].toLowerCase()+"\\b").test(t)&&!/\d|\b(ii|iii|iv)\b/.test(t.replace(/\b(19|20)\d\d\b/,"")));
+    if(!c)return false;
+    const S=L.filter(x=>x.complex===c),s={sg:0,sm:0,nsg:0,nsm:0};for(const x of S)if(x.evac)for(const k in s)s[k]+=x.evac[k]||0;
+    const lines=S.reduce((a,x)=>a+x.existing.length,0),up=S.reduce((a,x)=>a+x.upcoming.length,0);
+    say(`<b>${esc(c)} complex</b>: ${S.length} pooling stations, ${lines} existing and ${up} planned line(s) / works in total.
+      <table><tr><th>Station</th><th>Lines</th><th>Solar hrs MW</th><th>Free</th></tr>${S.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.existing.length}</td><td>${x.evac?inr((x.evac.sg||0)+(x.evac.sm||0)):"–"}</td><td>${x.evac?inr(x.evac.sm||0):"–"}</td></tr>`).join("")}
+      <tr><td><b>Total</b></td><td><b>${lines}</b></td><td><b>${inr(s.sg+s.sm)}</b></td><td><b>${inr(s.sm)}</b></td></tr></table>
+      <div class="note">Ask about one station for its line names, e.g. <i>lines from KPS 1</i>.</div>`);
+    return true;
+  }
   async function answer(q){
     say(esc(q),"u");
     try{
       if(window.REHIST)await REHIST.ready();
       const t=q.toLowerCase(),d=dates(q);
       if(/^\s*(hi|hello|hey|namaste|help|\?|what can you|how to)/.test(t)||/\bhelp\b/.test(t))return help();
+      // grid questions: lines / evacuation MW / ICTs of a pooling station (not DSM questions)
+      if(!/\b(dsm|penalty|revenue|tras|deviation|qca|schedule)\b/.test(t)){
+        const gridWords=/\blines?\b|evacuat|pooling|sub\s*-?station|\bict|\bmva\b|circuits?|transmission|connectivity|free capacity|\bmw\b|capacity/.test(t);
+        const sts=await findStations(q);
+        if(sts.length&&(gridWords||!window.REHIST||!findPlants(q).length))return gridAns(q,sts);
+        if(gridWords&&await complexAns(q))return;
+        if(!window.REHIST)return say(sts.length?"":`Here I answer grid questions, e.g. <i>How many lines evacuate from KPS 1?</i>, <i>How many MW can be evacuated from Bhadla-II?</i>, <i>ICTs at Fatehgarh-III</i> or <i>Khavda complex capacity</i>. I could not find a pooling station in that question. For DSM questions use the DSM & Data Processing site.`);
+      }
       if(/\b(what is|what's|whats|meaning|explain|define|definition|kya hota|kya hai|matlab)\b/.test(t)&&!(d&&!d.rel)&&glossary(t))return;
       if(/how many plants|number of plants|kitne plant/.test(t))return countPlants(q);
       if(/\b(iex|dam|gdam|rtm)\b/.test(t)&&/price|rate|mcp|iex/.test(t))return iex(q,d);
