@@ -44,6 +44,20 @@ function poolingStations() {
     if (c === '"') str = true; else if (c === "[" || c === "{") d++; else if (c === "]" || c === "}") { d--; if (!d) break; } }
   return JSON.parse(t.slice(i, j + 1)).map(({x, y, ...k}) => k);
 }
+// India RE CTU-connected capacity (the capacity map's data) as JSON for the Ask bot
+function csvRows(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"') q = true; else if (c === ",") { row.push(cell); cell = ""; } else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; } else if (c !== "\r") cell += c; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const [head, ...body] = rows.filter(r => r.length > 1);
+  return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ""])));
+}
+function reCapacity() {
+  const f = n => csvRows(require("node:fs").readFileSync(path.join(__dirname, "..", "data", n), "utf8"));
+  return {units: f("india_capacity.csv"), plants: f("india_plants.csv"), regions: f("india_regions.csv")};
+}
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = name => readFileSync(path.join(root, name), "utf8");
@@ -206,6 +220,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
   if (site.id === "dsm" || site.id === "maps") {
     mkdirSync(path.join(out, "data"), {recursive: true});
     writeFileSync(path.join(out, "data", "pooling.json"), JSON.stringify(poolingStations()));
+    writeFileSync(path.join(out, "data", "re_capacity.json"), JSON.stringify(reCapacity()));
   }
   // Stored NRPC / WRPC / SRPC history used by "Stored history" in the regional imports tab.
   if (site.id === "dsm") {

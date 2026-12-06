@@ -5856,7 +5856,8 @@ drawList();
   }
   function help(){
     const gridEx=`<br>• <i>How many lines evacuate from KPS 1</i> · <i>how many MW can be evacuated from Bhadla-II</i>
-      <br>• <i>Free capacity at Fatehgarh-III</i> · <i>ICTs at KPS 2</i> · <i>Khavda complex capacity</i>`;
+      <br>• <i>Free capacity at Fatehgarh-III</i> · <i>ICTs at KPS 2</i> · <i>Khavda complex capacity</i>
+      <br>• <i>RE capacity of Rajasthan</i> · <i>wind capacity in Gujarat</i> · <i>solar capacity in India</i>`;
     if(!window.REHIST)return say(`I answer grid questions from the ISTS pooling-station map. You can ask, for example:${gridEx}<br><span class="note">For DSM questions use the DSM & Data Processing site.</span>`);
     say(`I answer from the published RPC data in this app. You can ask, for example:${gridEx}
       <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> or <i>AREH5 FTG2 on 6 Nov</i>
@@ -5951,6 +5952,44 @@ drawList();
       <div class="note">Ask about one station for its line names, e.g. <i>lines from KPS 1</i>.</div>`);
     return true;
   }
+  /* ---------- RE capacity by state / region / India (CTU-connected plants, from the capacity map's data) ---------- */
+  let RC=null;
+  async function reCap(){if(RC)return RC;try{const r=await fetch("data/re_capacity.json",{cache:"no-cache"});RC=r.ok?await r.json():null}catch(e){RC=null}return RC}
+  const STATES={"rajasthan":["rajasthan","raj","rj"],"gujarat":["gujarat","guj","gj"],"karnataka":["karnataka","ka","kar"],"andhra pradesh":["andhra pradesh","andhra","ap"],
+    "madhya pradesh":["madhya pradesh","mp"],"tamil nadu":["tamil nadu","tamilnadu","tn"],"maharashtra":["maharashtra","mh"],"telangana":["telangana","ts"],
+    "uttar pradesh":["uttar pradesh","up"],"chhattisgarh":["chhattisgarh","cg"],"punjab":["punjab","pb"],"haryana":["haryana","hr"],"kerala":["kerala"],"odisha":["odisha","orissa"],"himachal pradesh":["himachal pradesh","himachal","hp"],"bihar":["bihar"],"jharkhand":["jharkhand"],"west bengal":["west bengal"],"goa":["goa"],"uttarakhand":["uttarakhand"]};
+  function capScope(t){
+    // full names anywhere; short forms (rj, gj, up, mp ...) only after "in / of / for"
+    for(const[st,al]of Object.entries(STATES))for(const a of al){
+      const re=a.length<=3?new RegExp("\\b(?:in|of|for)\\s+"+a+"\\b"):new RegExp("\\b"+a.replace(/ /g,"\\s*")+"\\b");
+      if(re.test(t))return {state:st}}
+    const r=t.match(/\b(nr|wr|sr|northern|western|southern|nrpc|wrpc|srpc)\b/);if(r)return {region:{nr:"NR",northern:"NR",nrpc:"NR",wr:"WR",western:"WR",wrpc:"WR",sr:"SR",southern:"SR",srpc:"SR"}[r[1]]};
+    if(/\b(india|all india|country|national|overall)\b/.test(t))return {all:true};
+    return null;
+  }
+  const typeOf=t=>/hybrid/.test(t)?"Hybrid":/\bwind\b/.test(t)?"Wind":/\bsolar\b/.test(t)?"Solar":null;
+  async function capAns(q,sc){
+    const D=await reCap();if(!D)return say("The RE capacity data could not be loaded. Please try again.");
+    const t=q.toLowerCase(),ty=typeOf(t);
+    const inScope=r=>sc.all||(sc.region?r.Region===sc.region:r.State.toLowerCase()===sc.state);
+    const U=D.units.filter(inScope),P=D.plants.filter(inScope);
+    const name=sc.all?"India":sc.region?({NR:"Northern",WR:"Western",SR:"Southern"}[sc.region]+" Region"):sc.state.replace(/\b\w/g,c=>c.toUpperCase());
+    if(!U.length)return say(`No CTU (ISTS)-connected RE plants are listed for <b>${esc(name)}</b> in the capacity map's data.`);
+    const mw=r=>+r["Capacity MW"]||0,sum=L=>L.reduce((a,r)=>a+mw(r),0);
+    const tyN=x=>/hybrid/i.test(x)?"Hybrid":/wind/i.test(x)?"Wind":/solar/i.test(x)?"Solar":x;
+    const byT={};for(const r of U){const k=tyN(r.Type);byT[k]=(byT[k]||0)+mw(r)}
+    const UU=ty?U.filter(r=>tyN(r.Type)===ty):U,tot=sum(UU),plants=UU.reduce((a,r)=>a+(+r.Plants||0),0);
+    const byS={};if(!sc.state)for(const r of UU)byS[r.State]=(byS[r.State]||0)+mw(r);
+    const byD={};if(sc.state)for(const r of UU)if(r.District&&!/not confirmed/i.test(r.District))byD[r.District]=(byD[r.District]||0)+mw(r);
+    const top=Object.entries(sc.state?byD:byS).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const big=(ty?P.filter(r=>tyN(r.Type)===ty):P).filter(r=>mw(r)).sort((a,b)=>mw(b)-mw(a)).slice(0,5);
+    const wk=D.regions.filter(r=>sc.all||!sc.region||r.Region===sc.region).map(r=>`${r.Region} ${r["Data week"]}`).join(", ");
+    say(`<b>${ty?ty+" ":"RE "}capacity of ${esc(name)}: ${inr(tot)} MW</b> <span class="note">(${inr(plants)} plant(s), CTU/ISTS-connected)</span>
+      ${ty?"":`<table><tr><th>Type</th><th>MW</th></tr>${Object.entries(byT).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${inr(v)}</td></tr>`).join("")}</table>`}
+      ${top.length?`<div style="margin-top:4px">${sc.state?"Biggest districts":"By state"}: ${top.map(([k,v])=>`${esc(k)} ${inr(v)} MW`).join(" · ")}</div>`:""}
+      ${big.length?`<div style="margin-top:4px">Largest plants: ${big.map(r=>`${esc(r.Station)} (${inr(mw(r))} MW)`).join(" · ")}</div>`:""}
+      <div class="note" style="margin-top:4px">Counts only RE plants connected to the inter-state (CTU/ISTS) grid that report in the RPC data (data week: ${esc(wk)}). State-grid-connected plants are not included.</div>`);
+  }
   async function answer(q){
     say(esc(q),"u");
     try{
@@ -5959,6 +5998,8 @@ drawList();
       if(/^\s*(hi|hello|hey|namaste|help|\?|what can you|how to)/.test(t)||/\bhelp\b/.test(t))return help();
       // grid questions: lines / evacuation MW / ICTs of a pooling station (not DSM questions)
       if(!/\b(dsm|penalty|revenue|tras|deviation|qca|schedule)\b/.test(t)){
+        // RE capacity of a state / region / India
+        if(/capacity|renewable|\bre\b|\bmw\b|how much (solar|wind)|installed|kitn[ai]/.test(t)&&!/evacuat|free|spare|pooling|\blines?\b|\bict/.test(t)){const sc=capScope(t);if(sc&&(sc.state||sc.all||!findPlants(q).length))return capAns(q,sc)}
         const gridWords=/\blines?\b|evacuat|pooling|sub\s*-?station|\bict|\bmva\b|circuits?|transmission|connectivity|free capacity|\bmw\b|capacity/.test(t);
         const sts=await findStations(q);
         if(sts.length&&(gridWords||!window.REHIST||!findPlants(q).length))return gridAns(q,sts);
