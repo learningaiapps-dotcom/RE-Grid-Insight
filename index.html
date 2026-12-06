@@ -5857,7 +5857,7 @@ drawList();
   function help(){
     const gridEx=`<br>• <i>How many lines evacuate from KPS 1</i> · <i>how many MW can be evacuated from Bhadla-II</i>
       <br>• <i>Free capacity at Fatehgarh-III</i> · <i>ICTs at KPS 2</i> · <i>Khavda complex capacity</i>
-      <br>• <i>RE capacity of Rajasthan</i> · <i>wind capacity in Gujarat</i> · <i>solar capacity in India</i>`;
+      <br>• <i>RE capacity of Rajasthan</i> · <i>wind capacity in Gujarat</i> · <i>installed capacity in Kutch</i> · <i>solar in Khavda</i>`;
     if(!window.REHIST)return say(`I answer grid questions from the ISTS pooling-station map. You can ask, for example:${gridEx}<br><span class="note">For DSM questions use the DSM & Data Processing site.</span>`);
     say(`I answer from the published RPC data in this app. You can ask, for example:${gridEx}
       <br>• <i>Net DSM of Adani Green Energy 25 B 1 to 7 Nov</i> or <i>AREH5 FTG2 on 6 Nov</i>
@@ -5967,27 +5967,45 @@ drawList();
     if(/\b(india|all india|country|national|overall)\b/.test(t))return {all:true};
     return null;
   }
+  // a district (Kutch, Jaisalmer ...) or a site / RE park (Khavda ...) from the capacity data
+  async function areaScope(t){
+    const D=await reCap();if(!D)return null;
+    const word=x=>new RegExp("\\b"+x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s*")+"\\b");
+    const ALIAS={kachchh:"Kutch",kachh:"Kutch",kutchh:"Kutch",dwarka:"Devbhumi Dwarka",tuticorin:"Thoothukudi",tumkur:"Tumakuru",anantapur:"Anantapur",ananthapur:"Anantapur",osmanabad:"Dharashiv"};
+    for(const[k,v]of Object.entries(ALIAS))if(word(k).test(t))return {district:v};
+    const ds=[...new Set(D.units.map(r=>r.District).concat(D.plants.map(r=>r.District)))].filter(d=>d&&!/not confirmed/i.test(d)).sort((a,b)=>b.length-a.length);
+    for(const d of ds)if(word(d).test(t))return {district:d};
+    // sites: "Khavda RE Park" -> khavda; "Rawra, Bap" -> rawra, bap
+    const names=new Map();for(const r of D.plants)for(const piece of String(r.Site||"").split(/[,/]/)){const w=piece.replace(/\b(RE|Park|Solar|Wind|Hybrid|Village|Taluka)\b/gi,"").trim();if(w.length>=4)names.set(w.toLowerCase(),r.Site)}
+    for(const[w]of [...names].sort((a,b)=>b[0].length-a[0].length))if(word(w).test(t))return {site:w};
+    return null;
+  }
   const typeOf=t=>/hybrid/.test(t)?"Hybrid":/\bwind\b/.test(t)?"Wind":/\bsolar\b/.test(t)?"Solar":null;
   async function capAns(q,sc){
     const D=await reCap();if(!D)return say("The RE capacity data could not be loaded. Please try again.");
     const t=q.toLowerCase(),ty=typeOf(t);
-    const inScope=r=>sc.all||(sc.region?r.Region===sc.region:r.State.toLowerCase()===sc.state);
-    const U=D.units.filter(inScope),P=D.plants.filter(inScope);
-    const name=sc.all?"India":sc.region?({NR:"Northern",WR:"Western",SR:"Southern"}[sc.region]+" Region"):sc.state.replace(/\b\w/g,c=>c.toUpperCase());
+    const inScope=r=>sc.all||(sc.region?r.Region===sc.region:sc.district?r.District===sc.district:sc.site?String(r.Site||"").toLowerCase().includes(sc.site):r.State.toLowerCase()===sc.state);
+    // a site exists only in the plant list: count its plants as units
+    const P=D.plants.filter(inScope),U=sc.site?P.map(r=>({...r,Plants:1,Unit:r.Station})):D.units.filter(inScope);
+    const st0=(U[0]||P[0]||{}).State||"";
+    const name=sc.all?"India":sc.region?({NR:"Northern",WR:"Western",SR:"Southern"}[sc.region]+" Region"):sc.district?`${sc.district} district (${st0})`:sc.site?`${(P[0]||{}).Site||sc.site} (${(P[0]||{}).District||""}, ${st0})`:sc.state.replace(/\b\w/g,c=>c.toUpperCase());
+    const noCap=sc.site?P.filter(r=>!(+r["Capacity MW"])).length:0;
     if(!U.length)return say(`No CTU (ISTS)-connected RE plants are listed for <b>${esc(name)}</b> in the capacity map's data.`);
     const mw=r=>+r["Capacity MW"]||0,sum=L=>L.reduce((a,r)=>a+mw(r),0);
     const tyN=x=>/hybrid/i.test(x)?"Hybrid":/wind/i.test(x)?"Wind":/solar/i.test(x)?"Solar":x;
     const byT={};for(const r of U){const k=tyN(r.Type);byT[k]=(byT[k]||0)+mw(r)}
     const UU=ty?U.filter(r=>tyN(r.Type)===ty):U,tot=sum(UU),plants=UU.reduce((a,r)=>a+(+r.Plants||0),0);
-    const byS={};if(!sc.state)for(const r of UU)byS[r.State]=(byS[r.State]||0)+mw(r);
-    const byD={};if(sc.state)for(const r of UU)if(r.District&&!/not confirmed/i.test(r.District))byD[r.District]=(byD[r.District]||0)+mw(r);
+    if(!UU.length)return say(`No CTU (ISTS)-connected ${ty?ty.toLowerCase():"RE"} plants are listed for <b>${esc(name)}</b>. Listed there: ${Object.entries(byT).map(([k,v])=>`${esc(k)} ${inr(v)} MW`).join(" · ")}.`);
+    const byS={};if(!sc.state&&!sc.district&&!sc.site)for(const r of UU)byS[r.State]=(byS[r.State]||0)+mw(r);
+    const byD={};if(sc.state&&!sc.district&&!sc.site)for(const r of UU)if(r.District&&!/not confirmed/i.test(r.District))byD[r.District]=(byD[r.District]||0)+mw(r);
     const top=Object.entries(sc.state?byD:byS).sort((a,b)=>b[1]-a[1]).slice(0,6);
     const big=(ty?P.filter(r=>tyN(r.Type)===ty):P).filter(r=>mw(r)).sort((a,b)=>mw(b)-mw(a)).slice(0,5);
     const wk=D.regions.filter(r=>sc.all||!sc.region||r.Region===sc.region).map(r=>`${r.Region} ${r["Data week"]}`).join(", ");
     say(`<b>${ty?ty+" ":"RE "}capacity of ${esc(name)}: ${inr(tot)} MW</b> <span class="note">(${inr(plants)} plant(s), CTU/ISTS-connected)</span>
       ${ty?"":`<table><tr><th>Type</th><th>MW</th></tr>${Object.entries(byT).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${inr(v)}</td></tr>`).join("")}</table>`}
-      ${top.length?`<div style="margin-top:4px">${sc.state?"Biggest districts":"By state"}: ${top.map(([k,v])=>`${esc(k)} ${inr(v)} MW`).join(" · ")}</div>`:""}
+      ${top.length?`<div style="margin-top:4px">${sc.state&&!sc.district&&!sc.site?"Biggest districts":"By state"}: ${top.map(([k,v])=>`${esc(k)} ${inr(v)} MW`).join(" · ")}</div>`:""}
       ${big.length?`<div style="margin-top:4px">Largest plants: ${big.map(r=>`${esc(r.Station)} (${inr(mw(r))} MW)`).join(" · ")}</div>`:""}
+      ${noCap?`<div class="note">${noCap} plant(s) here have no capacity listed yet, so the total is lower than the real figure.</div>`:""}
       <div class="note" style="margin-top:4px">Counts only RE plants connected to the inter-state (CTU/ISTS) grid that report in the RPC data (data week: ${esc(wk)}). State-grid-connected plants are not included.</div>`);
   }
   async function answer(q){
@@ -5999,7 +6017,8 @@ drawList();
       // grid questions: lines / evacuation MW / ICTs of a pooling station (not DSM questions)
       if(!/\b(dsm|penalty|revenue|tras|deviation|qca|schedule)\b/.test(t)){
         // RE capacity of a state / region / India
-        if(/capacity|renewable|\bre\b|\bmw\b|how much (solar|wind)|installed|kitn[ai]/.test(t)&&!/evacuat|free|spare|pooling|\blines?\b|\bict/.test(t)){const sc=capScope(t);if(sc&&(sc.state||sc.all||!findPlants(q).length))return capAns(q,sc)}
+        if((/capacity|renewable|\bre\b|\bmw\b|installed|kitn[ai]|how much/.test(t)||/\b(solar|wind|hybrid)\s+(?:plants?\s+)?(?:in|at|of)\b/.test(t))&&!/evacuat|free|spare|pooling|complex|\blines?\b|\bict/.test(t)){
+          const sc=(await areaScope(t))||capScope(t);if(sc&&(!sc.region||!findPlants(q).length))return capAns(q,sc)}
         const gridWords=/\blines?\b|evacuat|pooling|sub\s*-?station|\bict|\bmva\b|circuits?|transmission|connectivity|free capacity|\bmw\b|capacity/.test(t);
         const sts=await findStations(q);
         if(sts.length&&(gridWords||!window.REHIST||!findPlants(q).length))return gridAns(q,sts);
