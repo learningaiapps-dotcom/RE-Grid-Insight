@@ -5665,7 +5665,7 @@ drawList();
         <tr><td>Schedule / actual</td><td>${inr(T.sch)} / ${inr(T.act)} MWh</td></tr>
         <tr><td>Schedule vs actual</td><td>${bias(T)==null?"–":(bias(T)>=0?"+":"")+bias(T).toFixed(1)+"% "+(bias(T)>2?"(over-scheduled)":bias(T)<-2?"(under-scheduled)":"(balanced)")}</td></tr>
         <tr><td>AvC</td><td>${inr(T.avc,1)} MW</td></tr></table>
-        <div class="note" style="margin-top:4px">DSM method: ${esc(ruleName(T.rule))} (the rule that matches the RPC's published charges).${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to);
+        <div class="note" style="margin-top:4px">DSM method: ${esc(ruleName(T.rule))} (the rule that matches the RPC's published charges).${r.note?" "+r.note:""}</div>`+actsFor(p,A.from,A.to)+(window.PLNOTE?PLNOTE.html(p.key,A.from,A.to):"");
     }catch(x){
       if(/no data on these dates/.test(x.message))w.innerHTML=`<b>${esc(p.plant)}</b> (${p.region}) has no published data for ${fmtD(r.from)}${r.from!==r.to?" to "+fmtD(r.to):""} yet: its data runs from ${fmtD(p.first)} to <b>${fmtD(p.last)}</b>. ${r.from>p.last?`The ${p.region} account for that week has not been added to the library yet.`:""}`+actsFor(p,p.last>r.to?r.from:addDay(p.last,-6),p.last).replace("Open full RCA","Open latest week's RCA");
       else w.innerHTML=`Could not work out ${esc(p.plant)}: ${esc(x.message)}.`}
@@ -5878,6 +5878,60 @@ drawList();
   const chips=["Latest data date","Missing dates","My plants DSM last week","Best QCA at Fatehgarh last week","Top 5 plants with highest DSM penalty in NRPC last week","What is revenue realisation","Help"];
   g("bot_chips").innerHTML=chips.map(c=>`<button type="button">${esc(c)}</button>`).join("");
   g("bot_chips").querySelectorAll("button").forEach(b=>b.onclick=()=>answer(b.textContent));
+})();
+</script>
+<script id="kd-plnote">
+/* Data note: when a plant with data problems in the published library is chosen in any plant list,
+   a small note appears under that list saying what is wrong (no schedule, no actual, missing or incomplete dates). */
+(function(){
+  const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const fd=d=>{const[y,m,dd]=d.split("-");return `${+dd} ${MON[m-1]} ${y}`};
+  const fr=r=>r[0]===r[1]?fd(r[0]):fd(r[0])+" – "+fd(r[1]);
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const st=document.createElement("style");
+  st.textContent=`.plnote{margin:6px 0 2px;padding:7px 10px;border:1px solid #f0c36d;border-left:4px solid #e0a100;background:#fff8e6;color:#5c4400;border-radius:6px;font-size:12.5px;line-height:1.45;font-weight:400;white-space:normal}
+  .plnote b{color:#4a3700}.plnote ul{margin:3px 0 0 16px;padding:0}.plnote li{margin:1px 0}
+  @media (prefers-color-scheme:dark){.plnote{background:#3a2f12;color:#f3dfa8;border-color:#7a6020}.plnote b{color:#ffe9a8}}`;
+  document.head.appendChild(st);
+  const byKey=()=>{const m=new Map();for(const p of (window.REHIST?REHIST.plants():[]))m.set(p.key,p);return m};
+  // clip ranges to a window [f,t] (optional) and count the days left
+  function clip(x,f,t){if(!x)return null;let rs=x.ranges;if(f||t)rs=rs.map(r=>[f&&r[0]<f?f:r[0],t&&r[1]>t?t:r[1]]).filter(r=>r[0]<=r[1]);
+    if(!rs.length)return null;const n=(f||t)?rs.reduce((a,r)=>a+(Date.parse(r[1])-Date.parse(r[0]))/864e5+1,0):x.n;return {n,rs}}
+  const list=c=>c.rs.slice(0,3).map(fr).join(", ")+(c.rs.length>3?` and ${c.rs.length-3} more period(s)`:"");
+  function items(p,f,t){
+    const I=p&&p.issues;if(!I)return [];const out=[];
+    const days=(Date.parse(p.last)-Date.parse(p.first))/864e5+1;
+    const s=clip(I.nosched,f,t),a=clip(I.noact,f,t),m=clip(I.missing,f,t),q=clip(I.partial,f,t);
+    if(s)out.push(!f&&!t&&s.n>=days-(I.missing?I.missing.n:0)?`<b>No schedule on any date</b> in the published RPC data, so DSM penalty, Net DSM and revenue can't be worked out for this plant.`
+      :`<b>No schedule on ${s.n} day(s)</b> (${list(s)}): DSM penalty, Net DSM and revenue for these days are not reliable.`);
+    if(a)out.push(`<b>No actual injection on ${a.n} day(s)</b> (${list(a)}): the plant may not have been running, or the RPC file left it blank.`);
+    if(m)out.push(`<b>${m.n} day(s) missing</b> in the published data (${list(m)}): the RPC file for these days was not available.`);
+    if(q)out.push(`<b>${q.n} day(s) with fewer than 96 blocks</b> (${list(q)}).`);
+    return out;
+  }
+  function html(key,f,t){const p=byKey().get(key),it=items(p,f,t);if(!it.length)return "";
+    return `<div class="plnote" role="note">⚠ <b>Data note${f||t?" for these dates":""}: ${esc(p.plant)}</b><ul>${it.map(x=>`<li>${x}</li>`).join("")}</ul></div>`}
+  // put / refresh the note right after every plant drop-down
+  let busy=false;
+  function decorate(){
+    if(busy||!window.REHIST)return;busy=true;
+    try{
+      const m=byKey();
+      document.querySelectorAll("select").forEach(sel=>{
+        let nx=sel.nextElementSibling;const has=nx&&nx.classList.contains("plnote")?nx:null;
+        const p=m.get(sel.value),it=items(p);
+        if(!p||!it.length){if(has)has.remove();return}
+        if(has&&has.dataset.k===sel.value)return;
+        const d=document.createElement("div");d.innerHTML=html(sel.value);const n=d.firstElementChild;n.dataset.k=sel.value;
+        if(has)has.replaceWith(n);else sel.after(n);
+      });
+    }finally{busy=false}
+  }
+  let tm=0;const soon=()=>{clearTimeout(tm);tm=setTimeout(decorate,120)};
+  document.addEventListener("change",e=>{if(e.target.tagName==="SELECT")soon()},true);
+  new MutationObserver(ms=>{if(ms.some(x=>![...x.addedNodes,...x.removedNodes].every(n=>n.nodeType===1&&n.classList&&n.classList.contains("plnote"))))soon()}).observe(document.body,{childList:true,subtree:true});
+  (async()=>{try{if(window.REHIST)await REHIST.ready()}catch(e){}soon()})();
+  window.PLNOTE={html,items:(k,f,t)=>items(byKey().get(k),f,t)};
 })();
 </script>
 <script id="kd-usage">

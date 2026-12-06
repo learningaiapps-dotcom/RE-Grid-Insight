@@ -39,6 +39,7 @@ const read = file => fs.readFileSync(file, "utf8").replace(/^﻿/, "");
 const index = fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, "utf8")) : {plants: []};
 const byFile = new Map(index.plants.map(p => [p.file, p]));
 
+let kept = 0;
 for (const folder of process.argv.slice(2)) {
   const names = fs.readdirSync(folder).filter(n => n.toLowerCase().endsWith(".csv"));
   const checks = new Map();
@@ -64,8 +65,15 @@ for (const folder of process.argv.slice(2)) {
       const old = parseCSV(zlib.gunzipSync(fs.readFileSync(out)).toString("utf8"));
       const oldHeader = old.shift();
       if (oldHeader.join(",") !== header.join(",")) throw new Error("Column headings differ from the stored file for " + n);
-      const newDates = new Set(rows.map(r => r[0]));
-      rows = old.filter(r => !newDates.has(r[0])).concat(rows);
+      // a date in the new file replaces the stored date, except when the new date has no schedule and the stored one has
+      // (a re-extraction must never make the library worse)
+      const iS = header.findIndex(h => /^(gs station|schedule)\b/i.test(h.trim()));
+      const hasSched = list => iS >= 0 && list.some(r => (r[iS] || "").trim() !== "");
+      const byDate = (list) => { const m = new Map(); for (const r of list) { if (!m.has(r[0])) m.set(r[0], []); m.get(r[0]).push(r); } return m; };
+      const oldBy = byDate(old), newBy = byDate(rows);
+      const keepOld = new Set([...newBy.keys()].filter(d => oldBy.has(d) && hasSched(oldBy.get(d)) && !hasSched(newBy.get(d))));
+      if (keepOld.size) { kept += keepOld.size; console.warn(`Kept the stored data for ${keepOld.size} date(s) of ${n}: the new file has no schedule on them.`); }
+      rows = old.filter(r => !newBy.has(r[0]) || keepOld.has(r[0])).concat(rows.filter(r => !keepOld.has(r[0])));
     }
     rows = rows.map((r, i) => [r, i]).sort((a, b) => a[0][0].localeCompare(b[0][0]) || (+a[0][1]) - (+b[0][1]) || a[1] - b[1]).map(x => x[0]);
     fs.mkdirSync(path.dirname(out), {recursive: true});

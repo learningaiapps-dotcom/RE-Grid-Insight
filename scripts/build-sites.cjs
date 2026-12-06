@@ -8,6 +8,30 @@ function toRanges(dates) {
   }
   return out;
 }
+// Data problems of one stored plant file: dates with no schedule / no actual, dates missing between the first
+// and last date, and dates with fewer than 96 blocks. Simple CSV split is enough here (numbers only in these columns).
+function plantIssues(txt, dates) {
+  const lines = txt.split("\n").filter(Boolean), head = lines.shift().split(",").map(h => h.trim());
+  const iS = head.findIndex(h => /^(gs station|schedule)\b/i.test(h)), iA = head.findIndex(h => /^actual/i.test(h));
+  const per = new Map();
+  for (const l of lines) {
+    const c = l.split(","), d = c[0];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const o = per.get(d) || {n: 0, s: 0, a: 0};
+    o.n++; if (iS >= 0 && (c[iS] || "").trim() !== "") o.s++; if (iA >= 0 && (c[iA] || "").trim() !== "") o.a++;
+    per.set(d, o);
+  }
+  const noS = [], noA = [], part = [];
+  for (const d of dates) { const o = per.get(d); if (!o) continue; if (iS >= 0 && o.s < o.n / 2) noS.push(d); if (iA >= 0 && o.a < o.n / 2) noA.push(d); if (o.n < 96) part.push(d); }
+  const miss = [];
+  if (dates.length) for (let t = Date.parse(dates[0]); t <= Date.parse(dates[dates.length - 1]); t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); if (!per.has(d)) miss.push(d); }
+  const r = {};
+  if (noS.length) r.nosched = {n: noS.length, ranges: toRanges(noS)};
+  if (noA.length) r.noact = {n: noA.length, ranges: toRanges(noA)};
+  if (miss.length) r.missing = {n: miss.length, ranges: toRanges(miss)};
+  if (part.length) r.partial = {n: part.length, ranges: toRanges(part)};
+  return Object.keys(r).length ? r : undefined;
+}
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = name => readFileSync(path.join(root, name), "utf8");
@@ -174,9 +198,12 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
         const txt = zlib.gunzipSync(readFileSync(path.join(root, "data", "history", pl.file))).toString("utf8");
         const dates = [...new Set(txt.split("\n").slice(1).map(l => l.slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
         cov.plants.push({region: pl.region, plant: pl.plant, ranges: toRanges(dates)});
+        pl.issues = plantIssues(txt, dates);
       } catch (e) { cov.plants.push({region: pl.region, plant: pl.plant, ranges: [], error: e.message}); }
     }
     writeFileSync(path.join(out, "data", "history", "coverage.json"), JSON.stringify(cov));
+    // the app's copy of index.json also carries each plant's data problems (shown as a note when the plant is chosen)
+    writeFileSync(path.join(out, "data", "history", "index.json"), JSON.stringify(idx));
   }
   if (site.id === "forecast") {
     const mobile = read("mobile.html")
