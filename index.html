@@ -5904,7 +5904,7 @@ drawList();
     const s=clip(I.nosched,f,t),a=clip(I.noact,f,t),m=clip(I.missing,f,t),q=clip(I.partial,f,t);
     if(s)out.push(!f&&!t&&s.n>=days-(I.missing?I.missing.n:0)?`<b>No schedule on any date</b> in the published RPC data, so DSM penalty, Net DSM and revenue can't be worked out for this plant.`
       :`<b>No schedule on ${s.n} day(s)</b> (${list(s)}): DSM penalty, Net DSM and revenue for these days are not reliable.`);
-    if(a)out.push(`<b>No actual injection on ${a.n} day(s)</b> (${list(a)}): the plant may not have been running, or the RPC file left it blank.`);
+    if(a)out.push(`<b>No actual injection on ${a.n} day(s)</b> (${list(a)}): on these days the plant is likely reported under its QCA (look at the QCA entry for these dates), or it was not running. Its DSM figures for these days are not reliable.`);
     if(m)out.push(`<b>${m.n} day(s) missing</b> in the published data (${list(m)}): the RPC file for these days was not available.`);
     if(q)out.push(`<b>${q.n} day(s) with fewer than 96 blocks</b> (${list(q)}).`);
     return out;

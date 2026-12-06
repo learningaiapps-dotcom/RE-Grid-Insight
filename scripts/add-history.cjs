@@ -65,14 +65,15 @@ for (const folder of process.argv.slice(2)) {
       const old = parseCSV(zlib.gunzipSync(fs.readFileSync(out)).toString("utf8"));
       const oldHeader = old.shift();
       if (oldHeader.join(",") !== header.join(",")) throw new Error("Column headings differ from the stored file for " + n);
-      // a date in the new file replaces the stored date, except when the new date has no schedule and the stored one has
+      // a date in the new file replaces the stored date, except when the new date lacks schedule or actual and the stored one has both
       // (a re-extraction must never make the library worse)
-      const iS = header.findIndex(h => /^(gs station|schedule)\b/i.test(h.trim()));
-      const hasSched = list => iS >= 0 && list.some(r => (r[iS] || "").trim() !== "");
+      const iS = header.findIndex(h => /^(gs station|schedule)\b/i.test(h.trim())), iA = header.findIndex(h => /^actual/i.test(h.trim()));
+      const filled = (list, i) => i >= 0 && list.filter(r => (r[i] || "").trim() !== "").length >= list.length / 2;
+      const hasSched = list => filled(list, iS) && (iA < 0 || filled(list, iA));
       const byDate = (list) => { const m = new Map(); for (const r of list) { if (!m.has(r[0])) m.set(r[0], []); m.get(r[0]).push(r); } return m; };
       const oldBy = byDate(old), newBy = byDate(rows);
       const keepOld = new Set([...newBy.keys()].filter(d => oldBy.has(d) && hasSched(oldBy.get(d)) && !hasSched(newBy.get(d))));
-      if (keepOld.size) { kept += keepOld.size; console.warn(`Kept the stored data for ${keepOld.size} date(s) of ${n}: the new file has no schedule on them.`); }
+      if (keepOld.size) { kept += keepOld.size; console.warn(`Kept the stored data for ${keepOld.size} date(s) of ${n}: the new file has no schedule or no actual on them.`); }
       rows = old.filter(r => !newBy.has(r[0]) || keepOld.has(r[0])).concat(rows.filter(r => !keepOld.has(r[0])));
     }
     rows = rows.map((r, i) => [r, i]).sort((a, b) => a[0][0].localeCompare(b[0][0]) || (+a[0][1]) - (+b[0][1]) || a[1] - b[1]).map(x => x[0]);
