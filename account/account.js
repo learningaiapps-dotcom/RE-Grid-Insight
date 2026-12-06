@@ -50,9 +50,10 @@ async function render(){
   const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();
   document.body.classList.add('signed-in');el('who').textContent=u.email;
   for(const S of SITE_INFO){
-    const status=u.admin?'approved':u.access.find(a=>a.site===S.id)?.status;
+    const mine=u.access.find(a=>a.site===S.id)?.status,isOpen=(u.open||[]).includes(S.id)&&mine!=='revoked';
+    const status=u.admin||isOpen?'approved':mine;
     const card=document.createElement('article');card.className='site-card';
-    const st={approved:['ok','Access'],pending:['wait','Waiting for approval'],revoked:['no','Access removed']}[status]||['none','No access yet'];
+    const st=isOpen&&!u.admin&&mine!=='approved'?['ok','Open to all users']:{approved:['ok','Access'],pending:['wait','Waiting for approval'],revoked:['no','Access removed']}[status]||['none','No access yet'];
     card.innerHTML=`<div class="head"><span class="icon" style="background:${S.color}">${S.icon}</span><span class="title"><h3></h3><span class="state ${st[0]}"></span></span></div><p></p><ul></ul><div class="go"></div>`;
     card.querySelector('h3').textContent=S.title;card.querySelector('.state').textContent=st[1];card.querySelector('p').textContent=S.about;
     card.querySelector('ul').replaceChildren(...S.uses.map(t=>{const li=document.createElement('li');li.textContent=t;return li}));

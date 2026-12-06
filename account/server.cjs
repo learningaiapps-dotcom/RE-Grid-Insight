@@ -3,6 +3,8 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const sites=['dsm','maps','forecast','bess'];
+// sites open to every signed-in user (Admin setting "open_sites"); read with the user's own token
+async function openSites(token){try{const r=await api('/rest/v1/regrid_settings?select=value&key=eq.open_sites',token);const v=r[0]?.value;return Array.isArray(v)?v.filter(x=>sites.includes(x)):[]}catch(e){return []}}
 const TERMS_VERSION='2026-11-29'; // change together with account.js when the terms change
 const base=process.env.SUPABASE_URL;
 const key=process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -216,6 +218,9 @@ http.createServer(async(req,res)=>{
         if(b.op==='access'&&/^[a-f0-9-]{36}$/.test(b.uid)&&sites.includes(b.site)&&['approved','revoked','pending'].includes(b.status)){
           await api('/rest/v1/rpc/regrid_set_access',token,'POST',{target:b.uid,site_id:b.site,new_status:b.status});return json({});
         }
+        if(b.op==='open'&&Array.isArray(b.sites)&&b.sites.every(x=>sites.includes(x))){
+          await api('/rest/v1/rpc/regrid_set_open_sites',token,'POST',{list:[...new Set(b.sites)]});return json({});
+        }
         if(b.op==='delete'&&/^[a-f0-9-]{36}$/.test(b.uid)){
           // erase an account (payment records are archived first); the administrator's own account cannot be erased
           try{await api('/rest/v1/rpc/regrid_admin_delete_user',token,'POST',{target:b.uid})}
@@ -351,7 +356,7 @@ http.createServer(async(req,res)=>{
         api('/rest/v1/rpc/regrid_admin_due_delete',token,'POST',{}).catch(()=>[])]);
       const terms=new Map((consents||[]).map(c=>[c.uid,c]));
       for(const u of users){const c=terms.get(u.uid);u.terms_version=c?.version||null;u.terms_at=c?.accepted_at||null}
-      return json({due:due||[],users,queries,credits,prices,billing:settings[0]?.value===true,summary,now:new Date().toISOString(),me:user.email});
+      return json({due:due||[],users,queries,credits,prices,billing:settings[0]?.value===true,open:await openSites(token),summary,now:new Date().toISOString(),me:user.email});
     }
     if(p==='/billing'){
       // the signed-in user's credits and recent use; the administrator also gets prices, the switch and usage per user
@@ -364,10 +369,15 @@ http.createServer(async(req,res)=>{
       if(admin)out.summary=await api('/rest/v1/rpc/regrid_usage_summary',token,'POST',{days:+url.searchParams.get('days')||30});
       return json(out);
     }
-    if(p==='/me')return json({email:user.email,admin,access:await api('/rest/v1/regrid_access?user_id=eq.'+user.id,token),requests:admin?await api('/rest/v1/rpc/regrid_requests',token,'POST',{}):[]});
+    if(p==='/me')return json({email:user.email,admin,open:await openSites(token),access:await api('/rest/v1/regrid_access?user_id=eq.'+user.id,token),requests:admin?await api('/rest/v1/rpc/regrid_requests',token,'POST',{}):[]});
     const [,site,...parts]=p.split('/');
     if(!sites.includes(site)){res.writeHead(404);return res.end()}
-    if(!admin&&!(await api('/rest/v1/regrid_access?select=site&status=eq.approved&site=eq.'+site+'&user_id=eq.'+user.id,token)).length){res.writeHead(403);return res.end('Site approval required.')}
+    if(!admin){
+      // open sites: every signed-in user, unless the Admin revoked this user; other sites: approved users only
+      const mine=(await api('/rest/v1/regrid_access?select=status&site=eq.'+site+'&user_id=eq.'+user.id,token))[0]?.status;
+      const ok=mine==='approved'||((await openSites(token)).includes(site)&&mine!=='revoked');
+      if(!ok){res.writeHead(403);return res.end('Site approval required.')}
+    }
     if(!parts.length){res.writeHead(302,{Location:'/'+site+'/'});return res.end()}
     const root=path.resolve(__dirname,'../dist',site),file=path.resolve(root,decodeURIComponent(parts.join('/'))||'index.html');
     if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}

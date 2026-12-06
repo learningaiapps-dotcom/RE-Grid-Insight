@@ -60,6 +60,14 @@ function overview(){
 
 /* ---------- users & rights ---------- */
 function chip(s){return h('span',{class:'chip '+({approved:'ok',pending:'wait',revoked:'no'}[s]||'none'),text:{approved:'Approved',pending:'Waiting',revoked:'Revoked'}[s]||'No access'})}
+function openSites(){
+  const box=el('open-list');if(!box)return;const cur=new Set(D.open||[]);
+  box.replaceChildren(...Object.entries(SITES).map(([site,name])=>{
+    const c=h('input',{type:'checkbox'});c.checked=cur.has(site);
+    c.onchange=()=>{const list=Object.keys(SITES).filter(k=>k===site?c.checked:cur.has(k));
+      act(()=>post('/admin-action',{op:'open',sites:list}),`${name}: ${c.checked?'open to all users':'approval needed again'}.`)};
+    const l=h('label',{style:'display:inline-flex;gap:6px;align-items:center;margin-right:18px'},[c,h('span',{text:name})]);return l}));
+}
 function users(){
   const q=el('u_q').value.trim().toLowerCase(),f=el('u_f').value;
   const list=D.users.filter(u=>(!q||u.email.toLowerCase().includes(q))&&(!f||(f==='online'&&online(u))||(f==='waiting'&&Object.values(u.access||{}).includes('pending'))
@@ -174,7 +182,7 @@ async function load(){
   if(!r.ok){msg(r.status===403?'This page is for the Admin only.':'Could not load the dashboard. Try Refresh.',true);return}
   D=await r.json();
   el('whoami').textContent='Signed in as '+D.me;el('updated').textContent='Updated '+ist(D.now);
-  overview();users();due();queries();billing();operators().catch(e=>msg(e.message,true));
+  overview();openSites();users();due();queries();billing();operators().catch(e=>msg(e.message,true));
 }
 el('refresh').onclick=()=>{load();if(location.hash==='#data')coverage(true)};
 show(['overview','users','queries','billing','operator','data'].includes(location.hash.slice(1))?location.hash.slice(1):'overview');
