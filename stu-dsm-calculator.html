@@ -32,6 +32,8 @@ button.ghost{background:transparent;color:var(--acc)}
 .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 .kpi span{font-size:12px;color:var(--mute)}
 .kpi.dsm b{color:var(--bad)}
+.kpi small.pu{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;border-top:1px dashed var(--line);padding-top:3px}
+.kpi.dsm small.pu{color:var(--bad)}
 .scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
@@ -213,8 +215,9 @@ function run(scroll){
  dailyRes=[...days.values()].map(d=>({...d,SM:d.S/4,AM:d.A/4,rmse:d.rn?Math.sqrt(d.sq/d.rn):null,dsmL:d.dsm/1e5,netL:d.net/1e5}));
  const T=dailyRes.reduce((t,d)=>({n:t.n+d.n,rn:t.rn+d.rn,out:t.out+d.out,dna:t.dna+d.dna,SM:t.SM+d.SM,AM:t.AM+d.AM,sq:t.sq+d.sq,dsm:t.dsm+d.dsm,net:t.net+d.net,dev:t.dev+d.dev}),{n:0,rn:0,out:0,dna:0,SM:0,AM:0,sq:0,dsm:0,net:0,dev:0});
  const rm=T.rn?Math.sqrt(T.sq/T.rn):0;
- const k=[['Schedule (MWh)',fmt(T.SM)],['Actual (MWh)',fmt(T.AM)],['Abs. deviation (MWh)',fmt(T.dev/4)],['DSM (₹ Lakh)',fmt(T.dsm/1e5),'dsm'],['Net revenue (₹ Lakh)',fmt(T.net/1e5)],['RMSE (MW)',fmt(rm)],['Blocks / DNA / out of window',T.n+' / '+T.dna+' / '+T.out]];
- $('kpis').innerHTML=k.map(x=>`<div class="kpi ${x[2]||''}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ const kwh=T.AM*1000; // units generated (kWh)
+ const k=[['Schedule (MWh)',fmt(T.SM)],['Actual (MWh)',fmt(T.AM)],['Abs. deviation (MWh)',fmt(T.dev/4)],['DSM (₹ Lakh)',fmt(T.dsm/1e5),'dsm',kwh?fmt(T.dsm/kwh*100)+' paise/unit':''],['Net revenue (₹ Lakh)',fmt(T.net/1e5),'',kwh?'₹ '+fmt(T.net/kwh)+'/unit':''],['RMSE (MW)',fmt(rm)],['Blocks / DNA / out of window',T.n+' / '+T.dna+' / '+T.out]];
+ $('kpis').innerHTML=k.map(x=>`<div class="kpi ${x[2]||''}"><b>${x[1]}</b><span>${x[0]}</span>${x[3]?`<small class="pu">${x[3]}</small>`:''}</div>`).join('');
  // band distribution
  const cnt=[0,0,0,0];
  blockRes.forEach(b=>{if(!b.c||b.c.out)return;const h=b.c.H;cnt[h<=p.b1?0:h<=p.b2?1:h<=p.b3?2:3]++});
