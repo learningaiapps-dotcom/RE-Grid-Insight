@@ -63,6 +63,10 @@ h3{font-size:13px;margin:0 0 8px;color:var(--mute);font-weight:600}
 .quick .frow{margin-top:8px}
 .upl{font-size:15px!important;color:inherit!important}.upl span{font-size:15px!important}
 .chk[hidden],.f[hidden]{display:none!important}
+.chartbox{margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:12px}
+.devcnt{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.devcnt span{border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--bg)}
+.devcnt .ov{color:#1f6f57;border-color:#9fd3c2}.devcnt .un{color:var(--bad);border-color:#efb3a6}
 .qres div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:3px 0}
 </style>
 </head>
@@ -130,6 +134,13 @@ h3{font-size:13px;margin:0 0 8px;color:var(--mute);font-weight:600}
 <div class="kpis" id="kpis"></div>
 <div class="bands" id="bands"></div>
 <div class="leg" id="leg"></div>
+<div class="chartbox">
+<div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Schedule vs actual and deviation</h2>
+<div style="flex:0 1 200px"><label for="cday">Day</label><select id="cday"></select></div></div>
+<div class="devcnt" id="devcnt"></div>
+<div style="position:relative;height:340px"><canvas id="chart" role="img" aria-label="Schedule and actual MW by block, with deviation bars"></canvas></div>
+<p class="note">Bars show deviation = actual − schedule: <b style="color:#2e8b6f">green above zero = over-injection</b>, <b style="color:#b4321f">red below zero = under-injection</b>. Dashed lines mark the no-charge band (± band 1 limit of AvC).</p>
+</div>
 <h2 style="margin-top:16px">Daily summary</h2>
 <div class="scroll"><table id="daily"></table></div>
 <div class="row"><button class="ghost" id="copyD">Copy daily table</button><button id="dlD">Download daily CSV</button><span class="note" id="cmsg"></span></div>
@@ -202,7 +213,7 @@ function run(scroll){
  dailyRes=[...days.values()].map(d=>({...d,SM:d.S/4,AM:d.A/4,rmse:d.rn?Math.sqrt(d.sq/d.rn):null,dsmL:d.dsm/1e5,netL:d.net/1e5}));
  const T=dailyRes.reduce((t,d)=>({n:t.n+d.n,rn:t.rn+d.rn,out:t.out+d.out,dna:t.dna+d.dna,SM:t.SM+d.SM,AM:t.AM+d.AM,sq:t.sq+d.sq,dsm:t.dsm+d.dsm,net:t.net+d.net,dev:t.dev+d.dev}),{n:0,rn:0,out:0,dna:0,SM:0,AM:0,sq:0,dsm:0,net:0,dev:0});
  const rm=T.rn?Math.sqrt(T.sq/T.rn):0;
- const k=[['Schedule (MWh)',fmt(T.SM)],['Actual (MWh)',fmt(T.AM)],['Abs. deviation (MWh)',fmt(T.dev/4)],['DSM (₹ Lakh)',fmt(T.dsm/1e5),'dsm'],['Net revenue (₹ Lakh)',fmt(T.net/1e5)],['RMSE (MW)',fmt(rm)],['RMSE (% AvC)',fmt(p.avc?rm/p.avc*100:0)+'%'],['Blocks / DNA / out of window',T.n+' / '+T.dna+' / '+T.out]];
+ const k=[['Schedule (MWh)',fmt(T.SM)],['Actual (MWh)',fmt(T.AM)],['Abs. deviation (MWh)',fmt(T.dev/4)],['DSM (₹ Lakh)',fmt(T.dsm/1e5),'dsm'],['Net revenue (₹ Lakh)',fmt(T.net/1e5)],['RMSE (MW)',fmt(rm)],['Blocks / DNA / out of window',T.n+' / '+T.dna+' / '+T.out]];
  $('kpis').innerHTML=k.map(x=>`<div class="kpi ${x[2]||''}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
  // band distribution
  const cnt=[0,0,0,0];
@@ -220,6 +231,7 @@ function run(scroll){
  blockRes.forEach(x=>{const c=x.c;b+=c?`<tr><td>${x.date}</td><td>${x.blk}</td><td>${fmt(x.S)}</td><td>${fmt(x.A)}</td><td>${fmt(c.E)}</td><td>${c.out?'out of window':fmt(c.H*100)}</td><td>${fmt(c.J)}</td><td>${fmt(c.K)}</td><td>${fmt(c.L)}</td><td>${fmt(c.M)}</td><td class="pen">${fmt(c.O)}</td><td>${fmt(c.P)}</td><td>${fmt(c.Q)}</td></tr>`:`<tr><td>${x.date}</td><td>${x.blk}</td><td>${fmt(x.S)}</td><td colspan="10" style="text-align:left">DNA</td></tr>`});
  $('blocks').innerHTML=b;
  $('out').hidden=false;
+ fillDays();drawChart();
  if(scroll)$('out').scrollIntoView({behavior:'smooth'});
 }
 function copyTable(id){
@@ -232,7 +244,7 @@ $('clr').onclick=()=>{$('data').value='';$('out').hidden=true;$('msg').textConte
 $("ex").onclick=()=>{
  let s='';
  for(let i=1;i<=96;i++){const sc=25+20*Math.sin((i-24)/96*Math.PI*2)*(i>24&&i<72?1:0.1);const a=i>=20&&i<=76?Math.max(0,sc+((i*37)%17-8)*1.6):0;
-  s+=`01-09-2026\t${i}\t${Math.max(0,sc).toFixed(2)}\t${i===90?'DNA':a.toFixed(2)}\n`}
+  s+=`01-09-2026\t${i}\t${Math.max(0,sc).toFixed(2)}\t${a.toFixed(2)}\n`}
  $('data').value=s;run(true);
 };
 function dl(id,name){
@@ -303,6 +315,37 @@ $('upl').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f
   if(!filled){$('tmsg').textContent='No Actual (MW) values were found in the file. Fill the template, then upload it again.';return}
   $('data').value=lines.join('\n');$('tmsg').textContent=`${f.name}: ${filled} block(s) read.`;run(true);
  }catch(e){$('tmsg').textContent='The file could not be read: '+e.message}};
+
+// ---------- chart: schedule vs actual with over / under injection bars ----------
+let chartP=null,CH=null;
+function needChart(){if(window.Chart)return Promise.resolve();if(!chartP)chartP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/chart.umd.min.js';sc.onload=ok;sc.onerror=()=>{chartP=null;no(new Error('chart'))};document.head.appendChild(sc)});return chartP}
+const tlab=b=>{const i=(b.idx||1)-1;return pad(Math.floor(i*15/60))+':'+pad(i*15%60)};
+function fillDays(){const sel=$('cday'),prev=sel.value,days=[...new Set(blockRes.map(b=>b.date))];
+ sel.innerHTML=(days.length>1?'<option value="*">All days</option>':'')+days.map(d=>`<option>${d}</option>`).join('');
+ sel.value=days.includes(prev)||prev==='*'&&days.length>1?prev:days[0];sel.parentElement.hidden=days.length<2}
+async function drawChart(){
+ const p=P(),day=$('cday').value,B=blockRes.filter(b=>day==='*'||b.date===day),many=day==='*';
+ const eps=0.005,ok=B.filter(b=>b.c&&!b.c.out),ov=ok.filter(b=>b.c.E>eps),un=ok.filter(b=>b.c.E<-eps);
+ const ovP=ov.filter(b=>b.c.H>p.b1).length,unP=un.filter(b=>b.c.H>p.b1).length,sum=L=>L.reduce((a,b)=>a+b.c.F,0)/4;
+ $('devcnt').innerHTML=`<span class="ov">Over-injection: ${ov.length} block(s), ${fmt(sum(ov))} MWh (${ovP} beyond the no-charge band)</span><span class="un">Under-injection: ${un.length} block(s), ${fmt(sum(un))} MWh (${unP} beyond the no-charge band)</span><span>On schedule: ${ok.length-ov.length-un.length} block(s)</span>${B.length-ok.length?`<span>DNA / out of window: ${B.length-ok.length}</span>`:''}`;
+ try{await needChart()}catch(e){$('devcnt').insertAdjacentHTML('beforeend','<span>The chart could not be loaded.</span>');return}
+ const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue('--mute').trim()||'#5d6b65',grid=css.getPropertyValue('--line').trim()||'#d8dfdb';
+ const lim=p.avc*p.b1,labels=B.map(b=>many?b.date.slice(0,5)+' '+tlab(b):tlab(b));
+ const dev=B.map(b=>b.c&&!b.c.out?+b.c.E.toFixed(3):null);
+ const data={labels,datasets:[
+  {type:'line',label:'Schedule (MW)',data:B.map(b=>b.S),borderColor:'#2563eb',backgroundColor:'#2563eb',borderWidth:2,pointRadius:0,tension:.2,order:1},
+  {type:'line',label:'Actual (MW)',data:B.map(b=>b.c?b.A:null),borderColor:'#f59e0b',backgroundColor:'#f59e0b',borderWidth:2,pointRadius:0,tension:.2,spanGaps:false,order:2},
+  {type:'bar',label:'Deviation (MW)',data:dev,backgroundColor:dev.map(v=>v==null?'transparent':v>=0?'rgba(46,139,111,.75)':'rgba(180,50,31,.75)'),borderWidth:0,barPercentage:1,categoryPercentage:.9,order:3},
+  {type:'line',label:'No-charge band',data:B.map(()=>lim),borderColor:'#7c8a84',borderDash:[5,4],borderWidth:1,pointRadius:0,order:0},
+  {type:'line',label:'_lower',data:B.map(()=>-lim),borderColor:'#7c8a84',borderDash:[5,4],borderWidth:1,pointRadius:0,order:0}]};
+ const opt={responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+  plugins:{legend:{labels:{color:ink,boxWidth:12,filter:i=>!i.text.startsWith('_')}},
+   tooltip:{filter:i=>!i.dataset.label.startsWith('_')&&i.dataset.label!=='No-charge band',callbacks:{label:c=>{const v=c.parsed.y;if(v==null)return c.dataset.label+': DNA';
+    if(c.dataset.type==='bar')return `Deviation: ${fmt(v)} MW (${v>0?'over-injection':v<0?'under-injection':'on schedule'})`;return `${c.dataset.label}: ${fmt(v)}`}}}},
+  scales:{x:{ticks:{color:ink,maxRotation:0,autoSkip:true,maxTicksLimit:many?10:12},grid:{display:false}},y:{ticks:{color:ink},grid:{color:grid},title:{display:true,text:'MW',color:ink}}}};
+ if(CH)CH.destroy();CH=new Chart($('chart'),{data,options:opt});
+}
+$('cday').onchange=drawChart;
 quick();
 </script>
 </body>
