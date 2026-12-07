@@ -898,8 +898,8 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 </div>
 <div id="p13" class="hide">
 <h1>STU DSM calculation</h1>
-<p class="sub">DSM for plants connected to the state grid (STU / intra-state): Uttar Pradesh, Rajasthan and Gujarat rules. Paste your block data to see penalty and net revenue.</p>
-<iframe id="stuf" title="STU DSM calculation" style="width:100%;height:1400px;border:0;background:transparent"></iframe>
+<p class="sub">DSM for plants connected to the state grid (STU / intra-state) under Uttar Pradesh, Rajasthan (RERC) and Gujarat (GERC) rules: set the plant and rules, add your 96-block schedule and actual, and see penalty and net revenue. Plants on the inter-state grid (ISTS) follow CERC DSM 2024: use the QCA DSM engine for those.</p>
+<iframe id="stuf" title="STU DSM calculation" style="width:100%;height:900px;border:0;background:transparent;display:block"></iframe>
 </div>
 </div>
 <div id="tipbox"></div>
@@ -2404,7 +2404,7 @@ spvFill();
 // STU DSM calculation: load the calculator page when its tab is first opened; the frame grows with its content
 (function(){const tb=document.getElementById("t13"),fr=document.getElementById("stuf");if(!tb||!fr)return;let on=false;
   tb.addEventListener("click",()=>{if(on)return;on=true;fr.src="stu-dsm-calculator.html"});
-  setInterval(()=>{try{if(!fr.offsetParent||!fr.contentDocument||!fr.contentDocument.body)return;const h=fr.contentDocument.documentElement.scrollHeight;if(h&&Math.abs(h-fr.offsetHeight)>8)fr.style.height=(h+10)+"px"}catch(e){}},700);
+  setInterval(()=>{try{if(!fr.offsetParent||!fr.contentDocument||!fr.contentDocument.body)return;const m=fr.contentDocument.querySelector("main"),h=m?Math.ceil(m.getBoundingClientRect().height):fr.contentDocument.documentElement.scrollHeight;if(h&&Math.abs(h-fr.offsetHeight)>8)fr.style.height=(h+10)+"px"}catch(e){}},700);
 })();
 </script>
 <script>/* JSZip 3.10 (MIT) *//*!
