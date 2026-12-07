@@ -61,6 +61,8 @@ function overview(){
 /* ---------- users & rights ---------- */
 function chip(s){return h('span',{class:'chip '+({approved:'ok',pending:'wait',revoked:'no'}[s]||'none'),text:{approved:'Approved',pending:'Waiting',revoked:'Revoked'}[s]||'No access'})}
 function openSites(){
+  const au=el('auth-on');if(au){au.checked=D.authRequired!==false;
+    au.onchange=()=>act(()=>post('/admin-action',{op:'auth',on:au.checked}),au.checked?'Sign-in is required again.':'Sign-in is switched off: anyone can open the ticked sites.')}
   const box=el('open-list');if(!box)return;const cur=new Set(D.open||[]);
   box.replaceChildren(...Object.entries(SITES).map(([site,name])=>{
     const c=h('input',{type:'checkbox'});c.checked=cur.has(site);

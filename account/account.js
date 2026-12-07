@@ -46,7 +46,17 @@ const SITE_INFO=[
    uses:['Plan and issue charge / discharge schedules','Live operation and daily generation report (DGR)','Share schedules with plant operators (read-only links)']}
 ];
 async function render(){
-  const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;document.body.classList.toggle('signed-in',r.ok);if(!r.ok)return;
+  const r=await fetch('/me');el('login').hidden=r.ok;el('home').hidden=!r.ok;document.body.classList.toggle('signed-in',r.ok);
+  if(!r.ok){
+    // sign-in switched off by the Admin: show the open tools straight away
+    const pa=await fetch('/public-access').then(x=>x.ok?x.json():null).catch(()=>null);
+    const open=pa&&!pa.auth?SITE_INFO.filter(S=>pa.open.includes(S.id)):[];
+    el('guest').hidden=!open.length;
+    el('guest-sites').replaceChildren(...open.map(S=>{const a=document.createElement('a');a.href='/'+S.id+'/';a.style.background=S.color;a.innerHTML=S.icon;a.append(S.title);return a}));
+    if(open.length){el('login-title').textContent='Sign in (optional)'}
+    return;
+  }
+  el('guest').hidden=true;
   const u=await r.json();el('sites').replaceChildren();el('admin').replaceChildren();
   document.body.classList.add('signed-in');el('who').textContent=u.email;
   for(const S of SITE_INFO){
@@ -75,77 +85,44 @@ async function render(){
   }
 }
 const TERMS_VERSION = '2026-11-29';
-let signup = false;
-function setMode(register) {
-  signup = register;
-  el('login-title').textContent = signup ? 'Create your account' : 'Sign in';
-  el('submit').textContent = signup ? 'Create account' : 'Sign in';
-  el('switch-prompt').textContent = signup ? 'Already have an account?' : 'New to RE Grid Insight?';
-  el('switch-mode').textContent = signup ? 'Sign in' : 'Create account';
-  el('password').autocomplete = signup ? 'new-password' : 'current-password';
-  el('recovery').hidden = signup;
-  el('message').textContent = '';
+// Sign-in without a password: email -> one-time code by email -> code
+const terms = () => ({accepted: el('agree').checked, version: TERMS_VERSION});
+function codeStep(on) {
+  el('code-step').hidden = !on; el('submit').hidden = on; el('email').readOnly = on;
+  if (on) el('code').focus(); else el('code').value = '';
 }
-async function complete(action) {
-  const passwordField = action === 'reset' ? 'new-password' : 'password';
-  await post(action, {
-    email: el('email').value.trim(),
-    password: el(passwordField).value,
-    code: el('code').value.trim(),
-    accepted: el('agree').checked,
-    version: TERMS_VERSION
-  });
-  el(passwordField).value = '';
-  if (action === 'reset') el('code').value = '';
-  await render();
-  el('message').textContent = ({
-    signup: 'Check your inbox to confirm your email.',
-    recover: 'Check your inbox for a recovery code.',
-    reset: 'Password updated. Sign in with your new password.'
-  })[action] || '';
+async function sendCode() {
+  await post('otp-send', {email: el('email').value.trim(), ...terms()});
+  codeStep(true);
+  el('message').textContent = `We emailed a sign-in code to ${el('email').value.trim()}. It can take a minute; check Spam too.`;
 }
-el('switch-mode').onclick = () => setMode(!signup);
-el('credentials').addEventListener('invalid', event => {
-  if (event.target === el('password') && event.target.validity.tooShort) {
-    el('message').textContent = 'Enter a password with at least 6 characters.';
-  }
-}, true);
 el('credentials').onsubmit = async event => {
   event.preventDefault();
-  const submit = el('submit');
-  submit.disabled = true;
-  try { await run(() => complete(signup ? 'signup' : 'login')); }
-  finally { submit.disabled = false; }
+  const b = el('submit'); b.disabled = true;
+  try { await run(sendCode); } finally { b.disabled = false; }
 };
-for (const b of document.querySelectorAll('[data-action]')) b.onclick = () => run(async () => {
-  if (b.dataset.action !== 'logout' && !el('email').reportValidity()) return;
-  await complete(b.dataset.action);
+el('verify').onclick = () => run(async () => {
+  if (!el('agree').checked) { el('agree').reportValidity(); return; }
+  await post('otp-verify', {email: el('email').value.trim(), code: el('code').value.trim(), ...terms()});
+  codeStep(false); await render();
 });
-// Links from the emails come back with details after "#": a recovery link lets the user set a new password here,
-// a confirmation link just confirms the email; an expired link explains what to do.
+el('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el('verify').click(); } });
+el('resend').onclick = () => run(sendCode);
+el('change-email').onclick = () => { codeStep(false); el('message').textContent = ''; el('email').focus(); };
+for (const b of document.querySelectorAll('[data-action="logout"]')) b.onclick = () => run(async () => { await post('logout', {}); await render(); });
+// Links from the emails come back with details after "#": a sign-in, confirmation or recovery link signs the user in
+// on this device; an expired link explains what to do.
 function emailLink() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.get('access_token') && !h.get('error') && !h.get('error_description')) return;
   history.replaceState(null, '', location.pathname + location.search);
   const msg = t => { el('message').textContent = t; };
   if (h.get('error') || h.get('error_description')) {
-    msg((h.get('error_description') || 'This email link did not work').replace(/\+/g, ' ') + '. Links work once and expire after a while: under "Forgot password?" ask for a new email, then use the newest one.');
+    msg((h.get('error_description') || 'This email link did not work').replace(/\+/g, ' ') + '. Links and codes work once and expire after a while: ask for a new sign-in code and use the newest email.');
     return;
   }
   const token = h.get('access_token'), type = h.get('type');
-  if (type === 'recovery') {
-    let who = '';
-    try { who = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) {}
-    if (who) { el('lr-email').textContent = who; el('email').value = who; }
-    el('credentials').hidden = true; el('recovery').hidden = true; el('linkreset').hidden = false;
-    el('linkreset').onsubmit = ev => { ev.preventDefault(); run(async () => {
-      await post('reset-link', {token, password: el('lr-pass').value});
-      el('lr-pass').value = ''; el('linkreset').hidden = true; el('credentials').hidden = false; el('recovery').hidden = false;
-      msg('Password updated. Sign in with your email and the new password.');
-    }); };
-    msg('');
-    return;
-  }
-  msg('Your email is confirmed. Sign in with your email and password.');
+  // sign-in or confirmation link: sign in on this device
+  run(async () => { await post('link-login', {token, refresh: h.get('refresh_token') || undefined}); await render(); });
 }
 run(async () => { await render(); emailLink(); });

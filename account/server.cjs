@@ -3,6 +3,23 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const sites=['dsm','maps','forecast','bess'];
+// sign-in switch and open sites, readable without signing in (Admin settings "auth_required", "open_sites"); kept 30 s
+let PA={at:0,v:null};
+async function publicAccess(){if(Date.now()-PA.at<30e3&&PA.v)return PA.v;
+  try{const v=await api('/rest/v1/rpc/regrid_public_access',null,'POST',{});PA={at:Date.now(),v:{auth:v?.auth_required!==false,open:(Array.isArray(v?.open_sites)?v.open_sites:[]).filter(x=>sites.includes(x))}}}
+  catch(e){if(!PA.v)return {auth:true,open:[]}}
+  return PA.v}
+// a site's file; stored published data (data/history, data/market) cannot be opened straight from the address bar
+// (only fetched by the app for analysis), except by the Admin
+async function serveSite(req,res,site,parts,admin){
+  if(!parts.length){res.writeHead(302,{Location:'/'+site+'/'});return res.end()}
+  const rel=decodeURIComponent(parts.join('/'));
+  if(!admin&&/^data\/(history|market)\//.test(rel)&&/\.(gz|csv|xlsx?)$/i.test(rel)&&['document','iframe','frame','embed','object'].includes(req.headers['sec-fetch-dest'])){
+    res.writeHead(403,{'Content-Type':'text/plain; charset=utf-8'});return res.end('Published data cannot be downloaded directly. Open it in the app; downloads of published data are one day at a time.')}
+  const root=path.resolve(__dirname,'../dist',site),file=path.resolve(root,rel||'index.html');
+  if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
+  const data=await fs.readFile(file);res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(data);
+}
 // sites open to every signed-in user (Admin setting "open_sites"); read with the user's own token
 async function openSites(token){try{const r=await api('/rest/v1/regrid_settings?select=value&key=eq.open_sites',token);const v=r[0]?.value;return Array.isArray(v)?v.filter(x=>sites.includes(x)):[]}catch(e){return []}}
 const TERMS_VERSION='2026-11-29'; // change together with account.js when the terms change
@@ -93,20 +110,48 @@ http.createServer(async(req,res)=>{
   res.setHeader('X-Frame-Options','SAMEORIGIN');
   res.setHeader('Referrer-Policy','no-referrer');
   const json=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x))};
-  const token=(req.headers.cookie||'').match(/(?:^|; )__Host-regrid=([A-Za-z0-9_.-]+)/)?.[1];
-  const cookie=(t,age)=>res.setHeader('Set-Cookie','__Host-regrid='+t+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);
+  let token=(req.headers.cookie||'').match(/(?:^|; )__Host-regrid=([A-Za-z0-9_.-]+)/)?.[1];
+  const refresh=(req.headers.cookie||'').match(/(?:^|; )__Host-regrid-r=([A-Za-z0-9_.-]+)/)?.[1];
+  const setC=(name,v,age)=>{const prev=[].concat(res.getHeader('Set-Cookie')||[]).filter(c=>!c.startsWith(name+'='));
+    res.setHeader('Set-Cookie',[...prev,name+'='+v+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age])};
+  const cookie=(t,age)=>setC('__Host-regrid',t,age);
+  // a sign-in keeps the user signed in on this device for 30 days: the short-lived access token is renewed with the refresh token
+  const KEEP=30*24*3600;
+  const session=d=>{setC('__Host-regrid',d.access_token,KEEP);if(d.refresh_token)setC('__Host-regrid-r',d.refresh_token,KEEP)};
+  const expired=t=>{try{return JSON.parse(Buffer.from(t.split('.')[1],'base64url').toString()).exp*1000<Date.now()+60e3}catch(e){return true}};
   try{
+    if(refresh&&(!token||expired(token))&&p!=='/logout'){
+      try{const d=await api('/auth/v1/token?grant_type=refresh_token',null,'POST',{refresh_token:refresh});session(d);token=d.access_token}
+      catch(e){if(e.status>=400&&e.status<500){setC('__Host-regrid','',0);setC('__Host-regrid-r','',0);token=undefined}}
+    }
     if(req.method==='POST'){
       if(req.headers.origin!=='https://'+req.headers.host || req.headers['content-type']!=='application/json'){res.writeHead(403);return res.end()}
       let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p==='/history-add'||p==='/market-add'?8e6:p==='/operator-share'?24000:8192)){res.writeHead(413);return res.end()}}
       const b=JSON.parse(raw);
-      if(p==='/logout'){cookie('',0);if(token)await api('/auth/v1/logout?scope=local',token,'POST',{});return json({})}
+      if(p==='/logout'){setC('__Host-regrid','',0);setC('__Host-regrid-r','',0);if(token)await api('/auth/v1/logout?scope=local',token,'POST',{}).catch(()=>{});return json({})}
+      // sign-in without a password: a one-time code by email (an account is created on first sign-in)
+      if(p==='/otp-send'||p==='/otp-verify'){
+        if(b.accepted!==true||b.version!==TERMS_VERSION){res.statusCode=400;return json({message:'Please tick the box to accept the Terms of Use & Disclaimer and the Privacy Notice.'})}
+        const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+        if(!/^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$/i.test(email)){res.statusCode=400;return json({message:'Enter a valid email address.'})}
+        if(p==='/otp-send'){await api('/auth/v1/otp',null,'POST',{email,create_user:true});return json({})}
+        const code=typeof b.code==='string'?b.code.replace(/\s/g,''):'';
+        if(!/^\d{6,10}$/.test(code)){res.statusCode=400;return json({message:'Enter the code from the email (numbers only).'})}
+        const d=await api('/auth/v1/verify',null,'POST',{type:'email',email,token:code});
+        session(d);await api('/rest/v1/rpc/regrid_consent',d.access_token,'POST',{ver:TERMS_VERSION}).catch(()=>{});return json({});
+      }
+      // the sign-in email's link brings a session (access + refresh token): keep it like a code sign-in
+      if(p==='/link-login'){
+        if(typeof b.token!=='string'||!/^[A-Za-z0-9_.-]{20,4096}$/.test(b.token)||(b.refresh!=null&&(typeof b.refresh!=='string'||!/^[A-Za-z0-9_.-]{6,512}$/.test(b.refresh)))){res.writeHead(400);return res.end()}
+        await api('/auth/v1/user',b.token);session({access_token:b.token,refresh_token:b.refresh});
+        await api('/rest/v1/rpc/regrid_consent',b.token,'POST',{ver:TERMS_VERSION}).catch(()=>{});return json({});
+      }
       if(['/signup','/login','/recover'].includes(p)){
         // signing in or creating an account needs the Terms of Use & Disclaimer and Privacy Notice to be accepted
         if(p!=='/recover'&&(b.accepted!==true||b.version!==TERMS_VERSION)){res.statusCode=400;return json({message:'Please tick the box to accept the Terms of Use & Disclaimer and the Privacy Notice.'})}
         const route={'/signup':'signup','/login':'token?grant_type=password','/recover':'recover'}[p];
         const data=await api('/auth/v1/'+route,null,'POST',p==='/recover'?{email:b.email}:{email:b.email,password:b.password});
-        if(p==='/login'){cookie(data.access_token,data.expires_in);await api('/rest/v1/rpc/regrid_consent',data.access_token,'POST',{ver:TERMS_VERSION}).catch(()=>{})}
+        if(p==='/login'){session(data);await api('/rest/v1/rpc/regrid_consent',data.access_token,'POST',{ver:TERMS_VERSION}).catch(()=>{})}
         return json({});
       }
       if(p==='/reset-link'){
@@ -223,8 +268,9 @@ http.createServer(async(req,res)=>{
         if(b.op==='access'&&/^[a-f0-9-]{36}$/.test(b.uid)&&sites.includes(b.site)&&['approved','revoked','pending'].includes(b.status)){
           await api('/rest/v1/rpc/regrid_set_access',token,'POST',{target:b.uid,site_id:b.site,new_status:b.status});return json({});
         }
+        if(b.op==='auth'&&typeof b.on==='boolean'){await api('/rest/v1/rpc/regrid_set_auth_required',token,'POST',{on_:b.on});PA.at=0;return json({})}
         if(b.op==='open'&&Array.isArray(b.sites)&&b.sites.every(x=>sites.includes(x))){
-          await api('/rest/v1/rpc/regrid_set_open_sites',token,'POST',{list:[...new Set(b.sites)]});return json({});
+          await api('/rest/v1/rpc/regrid_set_open_sites',token,'POST',{list:[...new Set(b.sites)]});PA.at=0;return json({});
         }
         if(b.op==='delete'&&/^[a-f0-9-]{36}$/.test(b.uid)){
           // erase an account (payment records are archived first); the administrator's own account cannot be erased
@@ -312,7 +358,12 @@ http.createServer(async(req,res)=>{
       res.setHeader('Content-Type',type);
       return res.end(await fs.readFile(path.join(__dirname,filename)));
     }
-    if(!token){res.writeHead(401);return res.end('Sign in at the portal home page.')}
+    if(p==='/public-access')return json(await publicAccess());
+    if(!token){
+      // sign-in switched off by the Admin: visitors may open the open sites without an account
+      const [,site,...parts]=p.split('/'),pa=await publicAccess();
+      if(sites.includes(site)&&!pa.auth&&pa.open.includes(site))return serveSite(req,res,site,parts,false);
+      res.writeHead(401);return res.end('Sign in at the portal home page.')}
     const user=await api('/auth/v1/user',token);
     if(p==='/operator-data')return json(await api('/rest/v1/rpc/regrid_operator_schedule',token,'POST',{}));
     if(p==='/operator-recipients'){
@@ -361,7 +412,7 @@ http.createServer(async(req,res)=>{
         api('/rest/v1/rpc/regrid_admin_due_delete',token,'POST',{}).catch(()=>[])]);
       const terms=new Map((consents||[]).map(c=>[c.uid,c]));
       for(const u of users){const c=terms.get(u.uid);u.terms_version=c?.version||null;u.terms_at=c?.accepted_at||null}
-      return json({due:due||[],users,queries,credits,prices,billing:settings[0]?.value===true,open:await openSites(token),summary,now:new Date().toISOString(),me:user.email});
+      return json({due:due||[],users,queries,credits,prices,billing:settings[0]?.value===true,open:await openSites(token),authRequired:(await publicAccess()).auth,summary,now:new Date().toISOString(),me:user.email});
     }
     if(p==='/billing'){
       // the signed-in user's credits and recent use; the administrator also gets prices, the switch and usage per user
@@ -380,13 +431,11 @@ http.createServer(async(req,res)=>{
     if(!admin){
       // open sites: every signed-in user, unless the Admin revoked this user; other sites: approved users only
       const mine=(await api('/rest/v1/regrid_access?select=status&site=eq.'+site+'&user_id=eq.'+user.id,token))[0]?.status;
-      const ok=mine==='approved'||((await openSites(token)).includes(site)&&mine!=='revoked');
+      const pa=await publicAccess();
+      const ok=mine==='approved'||((await openSites(token)).includes(site)&&mine!=='revoked')||(!pa.auth&&pa.open.includes(site)&&mine!=='revoked');
       if(!ok){res.writeHead(403);return res.end('Site approval required.')}
     }
-    if(!parts.length){res.writeHead(302,{Location:'/'+site+'/'});return res.end()}
-    const root=path.resolve(__dirname,'../dist',site),file=path.resolve(root,decodeURIComponent(parts.join('/'))||'index.html');
-    if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
-    const data=await fs.readFile(file);res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(data);
+    return serveSite(req,res,site,parts,admin);
   }catch(e){
     const weakPassword='Use a stronger password with at least 6 characters.';
     const authErrors={
@@ -395,6 +444,19 @@ http.createServer(async(req,res)=>{
         email_address_invalid:'Enter a valid email address.',
         email_address_not_authorized:'Confirmation email could not be sent to this address. Contact the RE Grid Insight administrator.',
         over_email_send_rate_limit:'Too many confirmation emails were requested. Try again later.'
+      },
+      '/otp-send':{
+        email_address_invalid:'Enter a valid email address.',
+        email_address_not_authorized:'A code could not be sent to this address. Contact the RE Grid Insight administrator.',
+        over_email_send_rate_limit:'A code was sent a moment ago. Wait a minute, then ask for a new one (or use the newest email).',
+        over_request_rate_limit:'Too many requests. Wait a few minutes and try again.',
+        signup_disabled:'New accounts are not open at the moment. Contact the RE Grid Insight administrator.',
+        otp_disabled:'Sign-in by email code is switched off. Contact the RE Grid Insight administrator.'
+      },
+      '/otp-verify':{
+        otp_expired:'The code is wrong or has expired. Check the newest email, or ask for a new code.',
+        invalid_credentials:'The code is wrong or has expired. Check the newest email, or ask for a new code.',
+        over_request_rate_limit:'Too many tries. Wait a few minutes, then ask for a new code.'
       },
       '/login':{
         weak_password:weakPassword,
@@ -408,7 +470,9 @@ http.createServer(async(req,res)=>{
       const errors=authErrors[p];
       const message=Object.hasOwn(errors,e.authCode)?errors[e.authCode]
         :p==='/login' && e.status===429?errors.over_request_rate_limit
-        :p==='/login'?'Sign-in is temporarily unavailable. Try again shortly.':null;
+        :p==='/otp-send' && e.status===429?errors.over_email_send_rate_limit
+        :p==='/otp-verify' && (e.status===400||e.status===403||e.status===401)?errors.otp_expired
+        :p==='/login'||p==='/otp-send'||p==='/otp-verify'?'Sign-in is temporarily unavailable. Try again shortly.':null;
       if(message){
         res.statusCode=e.status>=400&&e.status<500?e.status:503;
         return json({message});

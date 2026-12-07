@@ -2950,13 +2950,22 @@ function makeView(p,mount){
   g(p+"_size").onchange=()=>{st.page=1;render()};
   g(p+"_prev").onclick=()=>{st.page--;render()};g(p+"_next").onclick=()=>{st.page++;render()};
   g(p+"_go").onchange=()=>{st.page=+g(p+"_go").value||1;render()};
-  const fname=ext=>`${st.res.region}_${safe(st.res.plant)}_${st.res.meta.first}_to_${st.res.meta.last}.${ext}`;
-  g(p+"_csv").onclick=()=>{saveBlob(new Blob([KD.toCSV(st.res)],{type:"text/csv;charset=utf-8"}),fname("csv"));dm2(`CSV downloaded: ${nf(st.res.rows.length)} records.`)};
+  // published (stored) data: one day per download, except for the Admin; the user's own uploaded files: all rows
+  async function forDownload(){
+    const r=st.res;if(!r.published||(window.READMIN&&await READMIN))return r;
+    const days=[...new Set(st.list.map(x=>x.date))];
+    if(days.length!==1){dm2(`Published data can be downloaded one day at a time. Type a date in "Search by date" above (e.g. ${r.meta.last}), then download. Analysis results and your own uploaded files are not limited.`,true);return null}
+    const rows=r.rows.filter(x=>x.date===days[0]);
+    return {...r,rows,meta:{...r.meta,first:days[0],last:days[0],dates:1,records:rows.length}};
+  }
+  const fname=(ext,r)=>`${r.region}_${safe(r.plant)}_${r.meta.first}_to_${r.meta.last}.${ext}`;
+  g(p+"_csv").onclick=async()=>{const r=await forDownload();if(!r)return;saveBlob(new Blob([KD.toCSV(r)],{type:"text/csv;charset=utf-8"}),fname("csv",r));dm2(`CSV downloaded: ${nf(r.rows.length)} records.`)};
   g(p+"_val").onclick=()=>{saveBlob(new Blob([KD.validationCSV(st.res)],{type:"text/csv;charset=utf-8"}),`${st.res.region}_${safe(st.res.plant)}_validation.csv`);dm2("Validation report downloaded.")};
   g(p+"_xl").onclick=async()=>{
     if(typeof XLSX==="undefined")return dm2("The Excel writer (xlsx.full.min.js) is not loaded. Put it in the vendor folder, or connect to the internet once. You can still download the CSV.",true);
+    const r=await forDownload();if(!r)return;
     dm2("Building Excel file…");await tickUI();
-    try{XLSX.writeFile(KD.workbook(st.res),fname("xlsx"));dm2(`Excel downloaded: ${nf(st.res.rows.length)} records (all rows, not only this page).`)}catch(e){dm2("Excel export failed: "+e.message,true)}
+    try{XLSX.writeFile(KD.workbook(r),fname("xlsx",r));dm2(`Excel downloaded: ${nf(r.rows.length)} records${r===st.res?" (all rows, not only this page)":""}.`)}catch(e){dm2("Excel export failed: "+e.message,true)}
   };
   return {
     show(res){
@@ -2965,7 +2974,9 @@ function makeView(p,mount){
       g(p+"_kpi").innerHTML=kp2("Selected plant",res.plant)+kp2("Total dates",nf(m.dates))+kp2("Total records",nf(m.records))+kp2("First date",m.first||"–")+kp2("Last date",m.last||"–")+kp2("Missing records",nf(m.missing))+kp2("Warnings",nf(res.issues.filter(i=>i.sev!=="Info").length));
       const w=res.issues.filter(i=>i.sev!=="Info").length;
       g(p+"_iss").innerHTML=`<details ${w?"open":""}><summary>Data validation: ${w?w+" warning(s) or error(s)":"no problems found"}${res.issues.length>w?" and "+(res.issues.length-w)+" note(s)":""}</summary><ul style="margin:6px 0 0 18px;padding:0">`+res.issues.map(i=>`<li class="${i.sev==="Error"?"err":i.sev==="Warning"?"sevw":"note"}"><b>${esc2(i.type)}:</b> ${esc2(i.detail)}</li>`).join("")+`</ul></details>`;
-      g(p+"_q").value="";g(p+"_b").value="";g(p+"_sort").value="asc";dm2("");
+      g(p+"_q").value="";g(p+"_b").value="";g(p+"_sort").value="asc";
+      dm2(res.published?"Published data: downloads are one day at a time (type a date in Search by date). The Admin can download all.":"");
+      if(res.published&&window.READMIN)READMIN.then(a=>{if(a&&st.res===res)dm2("")});
       g(p+"_card").classList.remove("hide");filter();
     },
     clear(){st.res=null;if(window.KDRES)delete window.KDRES[p];g(p+"_card").classList.add("hide")}
@@ -3209,7 +3220,7 @@ g("s_go").onclick=()=>{
     const issues=(info&&info.checks?info.checks.split(" | ").filter(Boolean):[]).map(t=>{const k=t.indexOf(":");return {sev:info.status==="Error"?"Error":"Warning",type:k>0?t.slice(0,k):"Check",detail:k>0?t.slice(k+1).trim():t,count:1}});
     issues.push({sev:"Info",type:"Source",detail:added?"Stored history with data you added in this browser.":"Stored history kept in the app.",count:1});
     if(missing)issues.push({sev:"Warning",type:"Missing blocks",detail:`${missing} block(s) are missing on the stored dates.`,count:missing});
-    return {region,plant,cols,rows,issues,details:[],
+    return {region,plant,cols,rows,issues,details:[],published:true,
       meta:{region,plant,first:dates[0]||"",last:dates[dates.length-1]||"",dates:dates.length,records:rows.length,missing,
         mapping:[["Source","Stored history"+(added?" + your added data":"")]],factors:[["Values","As stored (already converted to MW, Rs/kWh and Rs)"]],at:new Date().toISOString()}};
   }

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RE Grid Insight | Sign in</title>
 <link rel="stylesheet" href="/account.css">
+<style>
+.guest-sites{display:flex;flex-wrap:wrap;gap:.6rem;margin:.6rem 0 1rem}
+.guest-sites a{display:inline-flex;align-items:center;gap:.5rem;padding:.7rem 1rem;border-radius:.6rem;color:#fff;font-weight:700;text-decoration:none}
+.guest-sites a svg{width:20px;height:20px}
+#guest{margin-bottom:1.2rem}
+</style>
 </head>
 <body>
 <main class="layout">
@@ -16,38 +22,31 @@
     </div>
   </header>
   <div class="workspace">
+    <section id="guest" hidden aria-labelledby="guest-title">
+      <header class="intro"><h2 id="guest-title">Open the tools</h2><p>No sign-in is needed at the moment. Choose a tool:</p></header>
+      <div id="guest-sites" class="guest-sites"></div>
+      <p class="note">Some features, such as My plants, need you to sign in below.</p>
+    </section>
     <section id="login" aria-labelledby="login-title">
-      <header class="intro"><h2 id="login-title">Sign in</h2><p>Use your email to access your workspace.</p></header>
-      <form id="linkreset" hidden>
-        <p><b>Set a new password</b> for <span id="lr-email">your account</span>.</p>
-        <label for="lr-pass">New password</label>
-        <input id="lr-pass" type="password" autocomplete="new-password" minlength="6" required>
-        <button class="primary" type="submit">Save new password</button>
-      </form>
+      <header class="intro"><h2 id="login-title">Sign in</h2><p>Sign in with your email address and a one-time code.</p></header>
       <form id="credentials">
         <label for="email">Email address</label>
         <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required>
-        <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password" aria-describedby="password-hint" minlength="6" required>
-        <small id="password-hint">Use at least 6 characters.</small>
+        <small id="email-hint">No password needed: we email you a sign-in code. New here? Your account is created when you first sign in.</small>
         <div class="caution" role="note">
           <b>Caution: check the data yourself.</b>
           Data and results on RE Grid Insight are fetched online or read from published files and calculated by software. They can be incomplete, out of date or wrong. Always verify them with the official sources and your own records before you rely on them. RE Grid Insight and its owner are not responsible for any loss or legal consequence arising from their use.
         </div>
         <label class="agree"><input id="agree" type="checkbox" required>
           <span>I have read and agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use &amp; Disclaimer</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a> (Digital Personal Data Protection Act, 2023). I will check all data myself before relying on it.</span></label>
-        <button id="submit" class="primary" type="submit">Sign in</button>
+        <button id="submit" class="primary" type="submit">Email me a sign-in code</button>
+        <div id="code-step" hidden>
+          <label for="code">Sign-in code</label>
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code from the email" maxlength="12">
+          <button id="verify" class="primary" type="button">Sign in</button>
+          <p class="switch"><button id="resend" type="button" class="link">Send a new code</button> · <button id="change-email" type="button" class="link">Use another email</button></p>
+        </div>
       </form>
-      <p class="switch"><span id="switch-prompt">New to RE Grid Insight?</span> <button id="switch-mode" type="button" class="link">Create account</button></p>
-      <details id="recovery">
-        <summary>Forgot password?</summary>
-        <button data-action="recover" type="button">Email recovery code</button>
-        <label for="code">Recovery code</label>
-        <input id="code" autocomplete="one-time-code">
-        <label for="new-password">New password</label>
-        <input id="new-password" type="password" autocomplete="new-password">
-        <button data-action="reset" type="button">Set new password</button>
-      </details>
     </section>
     <section id="home" hidden>
       <div class="home-top">
