@@ -6075,7 +6075,7 @@ drawList();
     }catch(x){say("Sorry, something went wrong: "+esc(x.message))}
   }
   /* ---------- panel ---------- */
-  function toggle(open){g("bot_box").classList.toggle("hide",!open);g("bot_btn").setAttribute("aria-expanded",open);if(open)g("bot_in").focus()}
+  function toggle(open){g("bot_box").classList.toggle("hide",!open);g("bot_btn").setAttribute("aria-expanded",open);if(open){if(!log.children.length)say("Hello, how can I help you?");g("bot_in").focus()}}
   // first-visit tip next to the button (shown until the bot is opened or the tip is closed)
   const tipSeen=()=>{try{return localStorage.getItem("botTipSeen")==="1"}catch(e){return false}};
   const hideTip=()=>{g("bot_tip").classList.add("hide");try{localStorage.setItem("botTipSeen","1")}catch(e){}};
