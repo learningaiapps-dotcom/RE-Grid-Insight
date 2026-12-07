@@ -73,7 +73,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 <div id="task-home" hidden></div>
 <div id="task-workspace" class="wrap">
 <p><a class="task-back" href="index.html?view=full">← All tools</a></p>
-<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t12">My plants</button><button id="t11">Plant analysis &amp; RCA</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE CTU Connected plants map</button></div>
+<div class="tabs"><button id="t1" class="on">Weather data</button><button id="t2">Solar forecast correction</button><button id="t3">Wind forecast correction</button><button id="t4">DSM calculator</button><button id="t5">QCA DSM engine &amp; analysis</button><button id="t6">NRPC, WRPC &amp; SRPC imports</button><button id="t9">QCA performance comparison</button><button id="t10">Plant performance comparison</button><button id="t12">My plants</button><button id="t13">STU DSM calculation</button><button id="t11">Plant analysis &amp; RCA</button><button id="t7">ISTS pooling stations map</button><button id="t8">India RE CTU Connected plants map</button></div>
 <div id="steps" class="note" style="margin:-6px 0 14px"><b>Workflow:</b> <button class="alt" data-go="t6" style="padding:4px 10px">1. Plant region and regional import</button> → <button class="alt" data-go="t5-1" style="padding:4px 10px">2. QCA DSM engine</button> → <button class="alt" data-go="t5-3" style="padding:4px 10px">3. Deviation analysis &amp; RCA</button></div>
 <div id="p1">
 <h1>Solar &amp; wind in 96 time blocks</h1>
@@ -895,6 +895,11 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
 </div>
 <details id="pa_penbox" class="card hide" open><summary><b>Day-wise penalty</b> <span class="note">(DSM penalty + revenue loss by band, ₹ crore and %)</span></summary><div id="pa_penkpi" class="kpis" style="margin-top:10px"></div><div id="pa_pen"></div></details>
 <div id="pa_rca"></div>
+</div>
+<div id="p13" class="hide">
+<h1>STU DSM calculation</h1>
+<p class="sub">DSM for plants connected to the state grid (STU / intra-state): Uttar Pradesh, Rajasthan and Gujarat rules. Paste your block data to see penalty and net revenue.</p>
+<iframe id="stuf" title="STU DSM calculation" style="width:100%;height:1400px;border:0;background:transparent"></iframe>
 </div>
 </div>
 <div id="tipbox"></div>
@@ -2395,6 +2400,12 @@ $("hall").onclick=()=>{
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),"Runs");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(det),"Block_details");XLSX.writeFile(wb,"DSM_all_runs.xlsx");
 };
 spvFill();
+
+// STU DSM calculation: load the calculator page when its tab is first opened; the frame grows with its content
+(function(){const tb=document.getElementById("t13"),fr=document.getElementById("stuf");if(!tb||!fr)return;let on=false;
+  tb.addEventListener("click",()=>{if(on)return;on=true;fr.src="stu-dsm-calculator.html"});
+  setInterval(()=>{try{if(!fr.offsetParent||!fr.contentDocument||!fr.contentDocument.body)return;const h=fr.contentDocument.documentElement.scrollHeight;if(h&&Math.abs(h-fr.offsetHeight)>8)fr.style.height=(h+10)+"px"}catch(e){}},700);
+})();
 </script>
 <script>/* JSZip 3.10 (MIT) *//*!
 

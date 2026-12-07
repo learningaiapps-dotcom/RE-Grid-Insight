@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STU DSM calculation</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#16211d;--mute:#5d6b65;--line:#d8dfdb;--acc:#0f6b57;--accbg:#e1f1ec;--bad:#b4321f;--badbg:#fbe9e5;--warn:#9a6a00;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101715;--card:#18221f;--ink:#e6eeea;--mute:#9baba4;--line:#2c3a35;--acc:#4cc2a4;--accbg:#173a31;--bad:#ff8d78;--badbg:#3b1d17;--warn:#e8b64a}}
+:root[data-theme="dark"]{--bg:#101715;--card:#18221f;--ink:#e6eeea;--mute:#9baba4;--line:#2c3a35;--acc:#4cc2a4;--accbg:#173a31;--bad:#ff8d78;--badbg:#3b1d17;--warn:#e8b64a}
+*{box-sizing:border-box}
+html{color-scheme:light dark;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px 14px 40px}
+html.embedded main{max-width:none;padding:0 0 12px}
+html.embedded h1{display:none}
+h1{font-size:22px;margin:4px 0 2px;letter-spacing:-.01em}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:13px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:130px}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-weight:600;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;padding:8px 14px;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg)}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--mute)}
+.kpi.dsm b{color:var(--bad)}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--accbg);color:var(--ink);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:700;background:var(--accbg)}
+.pen{color:var(--bad)}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.msg{margin-top:8px;font-size:13px;color:var(--warn)}
+.bands{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:8px 0 4px;background:var(--line)}
+.bands i{display:block;height:100%}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.leg em{font-style:normal;display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.qres{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;margin-top:10px;font-size:13px}
+.qres div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:3px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>STU DSM calculation</h1>
+<p class="sub">For plants connected to the state grid (STU / intra-state). Block-wise deviation, penalty and net revenue for a 15-minute schedule under the Uttar Pradesh (TN Urja 50 MW), Rajasthan (RERC) and Gujarat (GERC) rules. Plants connected to the inter-state grid (ISTS) follow CERC DSM 2024: use the QCA DSM engine for those.</p>
+
+<section>
+<h2>Parameters</h2>
+<div style="max-width:360px;margin-bottom:10px"><label for="mode">DSM model</label><select id="mode"><option value="tn">Uttar Pradesh (penalty as % of PPA rate)</option><option value="rj">Rajasthan (fixed ₹/unit, RERC 2017)</option><option value="gj">Gujarat (solar/wind bands, fixed ₹/unit, GERC 2019)</option></select></div>
+<div id="gjrow" hidden><div class="grid" style="max-width:560px;margin-bottom:10px"><div><label for="tech">Technology</label><select id="tech"><option value="solar">Solar</option><option value="wind">Wind</option></select></div><div style="display:flex;align-items:end"><label style="display:flex;gap:6px;align-items:center;margin:0 0 8px"><input id="rwin" type="checkbox" checked style="width:auto"> RMSE only inside solar AvC window (05:30–19:00)</label></div></div></div>
+<div class="grid">
+<div><label for="avc">Available capacity AvC (MW)</label><input id="avc" type="number" value="50" step="any"></div>
+<div><label for="ppa">PPA rate (₹/kWh)</label><input id="ppa" type="number" value="7.02" step="any"></div>
+<div><label for="kf">Block energy factor (kWh per MW)</label><input id="kf" type="number" value="250" step="any"></div>
+<div><label for="b1">Band 1 limit (% AvC)</label><input id="b1" type="number" value="15"></div>
+<div><label for="b2">Band 2 limit (%)</label><input id="b2" type="number" value="25"></div>
+<div><label for="b3">Band 3 limit (%)</label><input id="b3" type="number" value="35"></div>
+<div><label for="p1" id="l1">Penalty 15–25% band (% of PPA)</label><input id="p1" type="number" value="10" step="any"></div>
+<div><label for="p2" id="l2">Penalty 25–35% band (% of PPA)</label><input id="p2" type="number" value="20" step="any"></div>
+<div><label for="p3" id="l3">Penalty above 35% (% of PPA)</label><input id="p3" type="number" value="30" step="any"></div>
+</div>
+<p class="note" id="pnote">Penalty slabs are as implemented in the workbook. Confirm against the applicable UP DSM regulation before production use.</p>
+</section>
+
+<section>
+<h2>Single block check</h2>
+<div class="grid">
+<div><label for="qs">Schedule (MW)</label><input id="qs" type="number" value="30" step="any"></div>
+<div><label for="qa">Actual (MW)</label><input id="qa" type="number" value="15" step="any"></div>
+</div>
+<div class="qres" id="qres"></div>
+</section>
+
+<section>
+<h2>Block data</h2>
+<p class="note" style="margin-top:0">Paste rows from Excel, one per 15-minute block: <b>Date, Block, Schedule, Actual</b> or <b>Timestamp, Schedule, Actual</b>. Use DNA for missing actuals; a blank schedule counts as 0. Header rows are skipped.</p>
+<textarea id="data" spellcheck="false" placeholder="01-09-2026	1	30	15&#10;01-09-2026	2	32	29&#10;..."></textarea>
+<div class="row">
+<button id="run">Calculate</button>
+<button class="ghost" id="ex">Load sample day</button>
+<button class="ghost" id="clr">Clear</button>
+</div>
+<div class="msg" id="msg"></div>
+</section>
+
+<section id="out" hidden>
+<h2>Results</h2>
+<div class="kpis" id="kpis"></div>
+<div class="bands" id="bands"></div>
+<div class="leg" id="leg"></div>
+<h2 style="margin-top:16px">Daily summary</h2>
+<div class="scroll"><table id="daily"></table></div>
+<div class="row"><button class="ghost" id="copyD">Copy daily table</button><button id="dlD">Download daily CSV</button><span class="note" id="cmsg"></span></div>
+<h2 style="margin-top:16px">Block-wise detail</h2>
+<div class="scroll"><table id="blocks"></table></div>
+<div class="row"><button class="ghost" id="copyB">Copy block table</button><button id="dlB">Download block-wise CSV</button></div>
+<p class="note">Energy MWh = Σ MW ÷ 4. DSM and revenue in ₹ Lakh = ₹ ÷ 10⁵. RMSE (MW) = √(Σ|A−S|² ÷ n), over blocks with valid actuals. Blocks marked DNA are excluded from all totals.</p>
+</section>
+</main>
+<script>
+if(window.parent!==window)document.documentElement.classList.add("embedded");
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
+const fmt=(v,d=2)=>v==null?'DNA':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const rj=()=>$('mode').value!=='tn';
+function P(){return{mode:$('mode').value,tech:$('tech').value,rwin:$('rwin').checked,avc:num($('avc').value),r:num($('ppa').value),kf:num($('kf').value),b1:num($('b1').value)/100,b2:num($('b2').value)/100,b3:num($('b3').value)/100,p1:num($('p1').value)/(rj()?1:100),p2:num($('p2').value)/(rj()?1:100),p3:num($('p3').value)/(rj()?1:100)}}
+// Core BRD logic: E,F,H,I,J,K,L,M,O,P,Q
+function calc(S,A,p,idx){
+ if(A===null)return null;
+ const out=p.mode==='gj'&&p.tech==='solar'&&idx!=null&&(idx<23||idx>76);
+ const E=A-S,F=Math.abs(E),G=out?0:p.avc,H=G===0?0:F/G;
+ const w1=p.b2-p.b1,w2=p.b3-p.b2;
+ const J=Math.min(F,G*p.b1)*p.kf;
+ const K=(H>p.b1?(H>p.b2?G*w1:G*(H-p.b1)):0)*p.kf;
+ const L=(H>p.b2?(H>p.b3?G*w2:G*(H-p.b2)):0)*p.kf;
+ const M=(H>p.b3?G*(H-p.b3):0)*p.kf;
+ const O=p.mode!=='tn'?(K*p.p1+L*p.p2+M*p.p3):p.r*(K*p.p1+L*p.p2+M*p.p3);
+ const Pg=A*p.r*p.kf;
+ return{out,S,A,E,F,H,I:F*p.kf,J,K,L,M,O,P:Pg,Q:Pg-O};
+}
+function quick(){
+ const p=P(),r=calc(num($('qs').value),num($('qa').value),p);
+ const rows=[['Deviation (MW)',fmt(r.E)],['Error % of AvC',fmt(r.H*100)+'%'],['Within band (kWh)',fmt(r.J)],['15–25% band (kWh)',fmt(r.K)],['25–35% band (kWh)',fmt(r.L)],['Above 35% (kWh)',fmt(r.M)],['DSM penalty (₹)',fmt(r.O)],['Gross revenue (₹)',fmt(r.P)],['Net revenue (₹)',fmt(r.Q)]];
+ $('qres').innerHTML=rows.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
+}
+function blkIdx(b,n){const s=String(b).trim();let m;
+ if(/^\d+$/.test(s))return parseInt(s,10);
+ if(m=s.match(/^(\d{1,2}):(\d{2})/))return Math.floor((+m[1]*60+ +m[2])/15)+1;
+ return n%96+1}
+function parse(txt){
+ const rows=[],bad=[];
+ txt.split(/\r?\n/).forEach((ln,i)=>{
+  if(!ln.trim())return;
+  const c=ln.split(/\t|;|,(?=\s*[\d.]*\s*(?:,|$))|,/).map(s=>s.trim());
+  if(c.length<3)return;
+  const sRaw=c[c.length-2],aRaw=c[c.length-1];
+  const isN=s=>s!==''&&!isNaN(Number(s));
+  const aDNA=/^dna$/i.test(aRaw);
+  if(!(isN(aRaw)||aDNA)||!(isN(sRaw)||sRaw===''||/^dna$/i.test(sRaw))){ if(i>0)bad.push(i+1); return;}
+  const head=c.slice(0,c.length-2);
+  const date=head[0].split(/[ T]/)[0];
+  const blk=head.length>1?head[1]:(head[0].split(/[ T]/)[1]||String(rows.length+1));
+  rows.push({date,blk,idx:blkIdx(blk,rows.length),S:isN(sRaw)?Number(sRaw):0,A:aDNA?null:Number(aRaw)});
+ });
+ return{rows,bad};
+}
+let blockRes=[],dailyRes=[];
+function run(scroll){
+ const p=P(),{rows,bad}=parse($('data').value);
+ $('msg').textContent=rows.length?(bad.length?`Skipped unreadable line(s): ${bad.slice(0,8).join(', ')}`:''):'No valid rows found. Each row needs a schedule and an actual value.';
+ if(!rows.length){$('out').hidden=true;return}
+ blockRes=rows.map(r=>({...r,c:calc(r.S,r.A,p,r.idx)}));
+ const days=new Map();
+ blockRes.forEach(b=>{
+  if(!days.has(b.date))days.set(b.date,{date:b.date,n:0,dna:0,S:0,A:0,sq:0,rn:0,out:0,dsm:0,net:0,dev:0});
+  const d=days.get(b.date);
+  if(!b.c){d.dna++;return}
+  d.n++;if(b.c.out)d.out++;d.S+=b.S;d.A+=b.A;if(!(b.c.out&&p.rwin)){d.sq+=b.c.F**2;d.rn++}d.dsm+=b.c.O;d.net+=b.c.Q;d.dev+=b.c.F;
+ });
+ dailyRes=[...days.values()].map(d=>({...d,SM:d.S/4,AM:d.A/4,rmse:d.rn?Math.sqrt(d.sq/d.rn):null,dsmL:d.dsm/1e5,netL:d.net/1e5}));
+ const T=dailyRes.reduce((t,d)=>({n:t.n+d.n,rn:t.rn+d.rn,out:t.out+d.out,dna:t.dna+d.dna,SM:t.SM+d.SM,AM:t.AM+d.AM,sq:t.sq+d.sq,dsm:t.dsm+d.dsm,net:t.net+d.net,dev:t.dev+d.dev}),{n:0,rn:0,out:0,dna:0,SM:0,AM:0,sq:0,dsm:0,net:0,dev:0});
+ const rm=T.rn?Math.sqrt(T.sq/T.rn):0;
+ const k=[['Schedule (MWh)',fmt(T.SM)],['Actual (MWh)',fmt(T.AM)],['Abs. deviation (MWh)',fmt(T.dev/4)],['DSM (₹ Lakh)',fmt(T.dsm/1e5),'dsm'],['Net revenue (₹ Lakh)',fmt(T.net/1e5)],['RMSE (MW)',fmt(rm)],['RMSE (% AvC)',fmt(p.avc?rm/p.avc*100:0)+'%'],['Blocks / DNA / out of window',T.n+' / '+T.dna+' / '+T.out]];
+ $('kpis').innerHTML=k.map(x=>`<div class="kpi ${x[2]||''}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ // band distribution
+ const cnt=[0,0,0,0];
+ blockRes.forEach(b=>{if(!b.c||b.c.out)return;const h=b.c.H;cnt[h<=p.b1?0:h<=p.b2?1:h<=p.b3?2:3]++});
+ const col=['#2e8b6f','#d9a21b','#e0702b','#b4321f'],pc=v=>+(v*100).toFixed(2),nm=[`≤${pc(p.b1)}%`,`${pc(p.b1)}–${pc(p.b2)}%`,`${pc(p.b2)}–${pc(p.b3)}%`,`>${pc(p.b3)}%`];
+ $('bands').innerHTML=cnt.map((c,i)=>`<i style="width:${T.n-T.out?c/(T.n-T.out)*100:0}%;background:${col[i]}"></i>`).join('');
+ $('leg').innerHTML=cnt.map((c,i)=>`<span><em style="background:${col[i]}"></em>${nm[i]}: ${c} blocks</span>`).join('');
+ // daily table
+ let h='<tr><th>Date</th><th>Schedule MWh</th><th>Actual MWh</th><th>RMSE MW</th><th>RMSE %</th><th>DSM ₹ Lakh</th><th>Net rev ₹ Lakh</th><th>Blocks</th><th>DNA</th></tr>';
+ dailyRes.forEach(d=>{h+=`<tr><td>${d.date}</td><td>${fmt(d.SM)}</td><td>${fmt(d.AM)}</td><td>${d.rmse==null?'DNA':fmt(d.rmse)}</td><td>${d.rmse==null||!p.avc?'DNA':fmt(d.rmse/p.avc*100)}</td><td class="pen">${fmt(d.dsmL)}</td><td>${fmt(d.netL)}</td><td>${d.n}</td><td>${d.dna}</td></tr>`});
+ h+=`<tr class="tot"><td>Total</td><td>${fmt(T.SM)}</td><td>${fmt(T.AM)}</td><td>${fmt(rm)}</td><td>${fmt(p.avc?rm/p.avc*100:0)}</td><td>${fmt(T.dsm/1e5)}</td><td>${fmt(T.net/1e5)}</td><td>${T.n}</td><td>${T.dna}</td></tr>`;
+ $('daily').innerHTML=h;
+ // block table
+ let b='<tr><th>Date</th><th>Block</th><th>Sched MW</th><th>Actual MW</th><th>Dev MW</th><th>Error %</th><th>≤15% kWh</th><th>15–25% kWh</th><th>25–35% kWh</th><th>>35% kWh</th><th>DSM ₹</th><th>Gross ₹</th><th>Net ₹</th></tr>';
+ blockRes.forEach(x=>{const c=x.c;b+=c?`<tr><td>${x.date}</td><td>${x.blk}</td><td>${fmt(x.S)}</td><td>${fmt(x.A)}</td><td>${fmt(c.E)}</td><td>${c.out?'out of window':fmt(c.H*100)}</td><td>${fmt(c.J)}</td><td>${fmt(c.K)}</td><td>${fmt(c.L)}</td><td>${fmt(c.M)}</td><td class="pen">${fmt(c.O)}</td><td>${fmt(c.P)}</td><td>${fmt(c.Q)}</td></tr>`:`<tr><td>${x.date}</td><td>${x.blk}</td><td>${fmt(x.S)}</td><td colspan="10" style="text-align:left">DNA</td></tr>`});
+ $('blocks').innerHTML=b;
+ $('out').hidden=false;
+ if(scroll)$('out').scrollIntoView({behavior:'smooth'});
+}
+function copyTable(id){
+ const t=[...$(id).rows].map(r=>[...r.cells].map(c=>c.textContent.replace(/,/g,'')).join('\t')).join('\n');
+ const done=ok=>{$('cmsg').textContent=ok?'Copied. Paste into Excel.':'Copy blocked here. Select the table and copy manually.'};
+ try{navigator.clipboard.writeText(t).then(()=>done(true),()=>done(false))}catch(e){done(false)}
+}
+$("run").onclick=()=>run(true);
+$('clr').onclick=()=>{$('data').value='';$('out').hidden=true;$('msg').textContent=''};
+$("ex").onclick=()=>{
+ let s='';
+ for(let i=1;i<=96;i++){const sc=25+20*Math.sin((i-24)/96*Math.PI*2)*(i>24&&i<72?1:0.1);const a=i>=20&&i<=76?Math.max(0,sc+((i*37)%17-8)*1.6):0;
+  s+=`01-09-2026\t${i}\t${Math.max(0,sc).toFixed(2)}\t${i===90?'DNA':a.toFixed(2)}\n`}
+ $('data').value=s;run(true);
+};
+function dl(id,name){
+ const rows=[...$(id).rows].map(r=>[...r.cells].map(c=>{let t=c.textContent.trim();if(/^[\d.,-]+$/.test(t))t=t.replace(/,/g,'');return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t}).join(','));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('cmsg').textContent='Downloaded '+name;
+}
+$('dlD').onclick=()=>dl('daily','dsm-daily-summary.csv');
+$('dlB').onclick=()=>dl('blocks','dsm-blockwise.csv');
+$('copyD').onclick=()=>copyTable('daily');
+$('copyB').onclick=()=>copyTable('blocks');
+document.querySelectorAll('.grid input').forEach(i=>i.addEventListener('input',()=>{quick();if(!$("out").hidden)run(false)}));
+$('mode').onchange=()=>{const r=rj();
+ [['p1',r?0.5:10],['p2',r?1:20],['p3',r?1.5:30]].forEach(x=>$(x[0]).value=x[1]);
+ $('ppa').value=r?3:7.02;
+ $('l1').textContent=r?'Charge 15–25% band (₹/unit)':'Penalty 15–25% band (% of PPA)';
+ $('l2').textContent=r?'Charge 25–35% band (₹/unit)':'Penalty 25–35% band (% of PPA)';
+ $('l3').textContent=r?'Charge above 35% (₹/unit)':'Penalty above 35% (% of PPA)';
+ $('pnote').textContent=r?'Rajasthan: fixed ₹/unit charges payable to the State DSM Pool, same for under and over injection. PPA rate is used for revenue only (₹3.00 is the BRD illustrative value). Verify rates against the latest RERC amendment. ISTS-connected plants follow CERC DSM Regulations 2024 and are out of scope.':'Penalty slabs are as implemented in the workbook. Confirm against the applicable UP DSM regulation before production use.';
+ quick();if(!$('out').hidden)run(false)};
+const CFG={tn:{b:[15,25,35],p:[10,20,30],ppa:7.02},rj:{b:[15,25,35],p:[0.5,1,1.5],ppa:3},solar:{b:[7,15,23],p:[0.25,0.5,0.75],ppa:3},wind:{b:[12,20,28],p:[0.25,0.5,0.75],ppa:3}};
+const lab=(id,t)=>{document.querySelector('label[for='+id+']').textContent=t};
+function applyMode(){
+ const m=$('mode').value,g=m==='gj',f=m!=='tn',c=CFG[g?$('tech').value:m];
+ $('gjrow').hidden=!g;
+ ['b1','b2','b3'].forEach((k,i)=>$(k).value=c.b[i]);
+ ['p1','p2','p3'].forEach((k,i)=>$(k).value=c.p[i]);
+ $('ppa').value=c.ppa;
+ lab('b1',g?'Tolerance limit, no charge (% AvC)':'Band 1 limit (% AvC)');
+ lab('b2',g?'Slab 1 upper limit (%)':'Band 2 limit (%)');
+ lab('b3',g?'Slab 2 upper limit (%)':'Band 3 limit (%)');
+ const n=g?['Slab 1','Slab 2','Slab 3']:['15–25%','25–35%','above 35%'];
+ ['l1','l2','l3'].forEach((k,i)=>$(k).textContent=(f?'Charge ':'Penalty ')+n[i]+(f?' (₹/unit)':' (% of PPA)'));
+ $('pnote').textContent=g?'Gujarat (GERC 2019): fixed ₹/unit charges to the State DSM Pool, same for under and over injection. Solar: 7% / 15% / 23%; wind: 12% / 20% / 28%. PPA rate is used for revenue only (₹3.00 is illustrative). Solar AvC applies 05:30–19:00 (blocks 23 to 76); blocks outside are excluded from error % and DSM. Block numbers are read as 1 = 00:00; a time is read as the block start. Verify against the latest GERC order.':m==='rj'?'Rajasthan: fixed ₹/unit charges payable to the State DSM Pool, same for under and over injection. PPA rate is used for revenue only (₹3.00 is the BRD illustrative value). Verify rates against the latest RERC amendment. ISTS-connected plants follow CERC DSM Regulations 2024 and are out of scope.':'Penalty slabs are as implemented in the workbook. Confirm against the applicable UP DSM regulation before production use.';
+ quick();if(!$('out').hidden)run(false)}
+$('mode').onchange=applyMode;$('tech').onchange=applyMode;
+$('rwin').onchange=()=>{if(!$('out').hidden)run(false)};
+quick();
+</script>
+</body>
+</html>

@@ -75,16 +75,17 @@ const sites = [
   {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3], url:"https://re-grid-forecast.onrender.com"},
   {id:"maps", title:"Grid Map & RE Location", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
   {id:"bess", title:"BESS operations", tabs:[], url:"https://re-grid-bess-operations.onrender.com"},
-  {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,12,11,10,9,6], url:"https://re-grid-dsm.onrender.com",
+  {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,12,11,10,9,6,13], url:"https://re-grid-dsm.onrender.com",
    groups:[{name:"DSM calculation", detail:"Your own data, before RPC publishes", tabs:[5,4]},
-           {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[12,11,10,9,6]}]},
+           {name:"DSM analysis on published data", detail:"NRPC, WRPC & SRPC data already loaded", tabs:[12,11,10,9,6]},
+           {name:"STU DSM calculation", detail:"State-grid plants: UP, Rajasthan & Gujarat rules", tabs:[13]}]},
 ];
 // main address of the sign-in portal, which serves every site under /dsm/, /forecast/, /maps/ and /bess/
 const PORTAL = "https://re-grid-dsm.in";
 const introductions = {
   forecast: "Check 15-minute weather forecasts or refine generation estimates with your plant data.",
   maps: "Find transmission pooling stations and explore India's renewable energy plants.",
-  dsm: "Calculate DSM on your own data before RPC publishes, or analyse published NRPC, WRPC and SRPC data that is already loaded.",
+  dsm: "Calculate DSM on your own data before RPC publishes, analyse published NRPC, WRPC and SRPC data that is already loaded, or calculate DSM for state-grid (STU) plants.",
 };
 const tools = {
   1: ["Weather data", "Compare solar and wind forecasts"],
@@ -99,6 +100,7 @@ const tools = {
   10: ["Plant comparison", "Compare plants and DSM methods, TRAS down"],
   11: ["Plant analysis & RCA", "Pick a published plant and see why it paid DSM"],
   12: ["My plants", "Your saved plants: analyse all of them at once"],
+  13: ["STU DSM calculation", "State-grid plants: UP, Rajasthan and Gujarat DSM rules"],
 };
 const workflow = between(html, '<div id="steps"', '<div id="p1">');
 const forecast = between(html, '<div id="p1">', '<div id="p7"');
@@ -205,7 +207,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
   } else {
     panels = workflow + dsm;
     libraries = chartAndExcel;
-    assets = ["standalone-bess-dsm.html","vendor/chart.umd.min.js","vendor/xlsx.full.min.js","samples/nrpc-sample.xlsx","samples/wrpc-sample.zip","data/rpc-rules.json"];
+    assets = ["standalone-bess-dsm.html","stu-dsm-calculator.html","vendor/chart.umd.min.js","vendor/xlsx.full.min.js","samples/nrpc-sample.xlsx","samples/wrpc-sample.zip","data/rpc-rules.json"];
     scripts = inline(baseWeather + prelude + dsmTime + "\n" + sharedDsm +
       between(html, '// ===== DSM calculator', '</script>\n<script>/* JSZip')) +
       between(html, '<script>/* JSZip', '<script type="text/plain" id="re_d_plants">');
