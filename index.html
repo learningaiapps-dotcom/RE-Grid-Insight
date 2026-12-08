@@ -894,6 +894,18 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </details>
 </div>
 <details id="pa_penbox" class="card hide" open><summary><b>Day-wise penalty</b> <span class="note">(DSM penalty + revenue loss by band, ₹ crore and %)</span></summary><div id="pa_penkpi" class="kpis" style="margin-top:10px"></div><div id="pa_pen"></div></details>
+<details id="pa_bandbox" class="card hide" open><summary><b>Blocks by deviation band</b> <span class="note">(choose a band to see its blocks)</span></summary>
+  <div class="tools" style="margin-top:10px;align-items:flex-end">
+    <label class="f" style="flex:0 1 280px">DSM method<select id="pa_brule"><option value="cerc2024">CERC DSM 2024</option><option value="legacy15">Temporary Band</option><option value="cerc2024x">CERC DSM 2024 with X factor</option></select></label>
+    <label class="f" style="flex:0 1 330px">Deviation band<select id="pa_band"></select></label>
+    <label class="f" style="flex:0 1 220px">Direction<select id="pa_bdir"><option value="all">Under and over injection</option><option value="under">Under-injection only</option><option value="over">Over-injection only</option></select></label>
+    <button type="button" class="alt" id="pa_bcsv">Download these blocks (CSV)</button>
+  </div>
+  <div id="pa_bcmp" class="note" style="margin-top:8px"></div>
+  <div id="pa_bsum" class="kpis" style="margin-top:10px"></div>
+  <div class="tablewrap" style="max-height:420px;overflow:auto;margin-top:8px"><table id="pa_btab"></table></div>
+  <p class="note" id="pa_bnote"></p>
+</details>
 <div id="pa_rca"></div>
 </div>
 <div id="p13" class="hide">
@@ -2407,6 +2419,78 @@ spvFill();
   setInterval(()=>{try{if(!fr.offsetParent||!fr.contentDocument||!fr.contentDocument.body)return;const m=fr.contentDocument.querySelector("main"),h=m?Math.ceil(m.getBoundingClientRect().height):fr.contentDocument.documentElement.scrollHeight;if(h&&Math.abs(h-fr.offsetHeight)>8)fr.style.height=(h+10)+"px"}catch(e){}},700);
 })();
 
+/* Plant analysis: blocks by deviation band, under the chosen DSM method (CERC DSM 2024, Temporary Band,
+   CERC DSM 2024 with X factor). Each day uses the bands of the rule's period for that date. */
+(function(){
+  const g=id=>document.getElementById(id);if(!g("pa_band"))return;
+  const tm=b=>{const m=(b-1)*15;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+  const r2=v=>Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fd=d=>{const[y,m,dd]=d.split("-");return `${+dd} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m-1]} ${y}`};
+  let rows=[],labels=[],skipped=0,cache={};
+  // all blocks of the analysed dates under one rule
+  function compute(id){
+    if(cache[id])return cache[id];
+    const type=(g("pa_type")&&g("pa_type").value)||"solar",out=[],ranges=[];let skip=0;
+    dCur.days.forEach(d=>{
+      const cfg=rpcRuleConfig(id,type,d.date);if(!cfg){skip++;return}
+      const L=cfg.limits,c=dCompute(d.rows,dCur.meta.ppa,dCur.meta.avc,"slice",cfg);
+      const rg=L.map((l,i)=>i===0?`up to ${l}%`:`${L[i-1]}–${l}%`).concat(`above ${L[L.length-1]}%`);
+      rg.forEach((t,i)=>{(ranges[i]=ranges[i]||new Map());if(!ranges[i].has(t))ranges[i].set(t,d.date)});
+      c.blocks.forEach(b=>{const pct=b.base>0?Math.abs(b.dev)/b.base*100:0;let band=L.findIndex(l=>pct<=l+1e-9);if(band<0)band=L.length;
+        out.push({date:d.date,b:b.b,s:b.s,a:b.a,dev:b.dev,pct:b.base>0?b.dev/b.base*100:0,band,range:rg[band],x:cfg.x,dsm:b.dsm||0,loss:b.loss||0})});
+    });
+    // band names: the ranges used in these dates, with the date a new range starts
+    const lab=ranges.map((m,i)=>{const e=[...m.entries()];const txt=e.map(([t,d],k)=>k?`${t} from ${fd(d)}`:t).join(", ");
+      return (i===0?"Band 1 (no DSM charge): ":`Band ${i+1}: `)+txt});
+    return cache[id]={rows:out,labels:lab,skip};
+  }
+  window.paBands=function(){
+    if(typeof dCur==="undefined"||!dCur)return;cache={};
+    const used=dCur.meta.rule;if(used&&[...g("pa_brule").options].some(o=>o.value===used))g("pa_brule").value=used;
+    g("pa_bandbox").classList.remove("hide");pickRule();
+  };
+  function pickRule(keepBand){
+    const C=compute(g("pa_brule").value);rows=C.rows;labels=C.labels;skipped=C.skip;
+    const cnt=labels.map((_,i)=>rows.filter(r=>r.band===i&&r.dev!==0).length);
+    const prev=keepBand?g("pa_band").value:"";
+    g("pa_band").innerHTML=`<option value="all">All bands</option>`+labels.map((l,i)=>`<option value="${i}">${l} · ${cnt[i].toLocaleString("en-IN")} block(s)</option>`).join("");
+    const firstPaid=cnt.findIndex((c,i)=>i>0&&c>0);
+    g("pa_band").value=prev&&(prev==="all"||+prev<labels.length)?prev:firstPaid>0?String(firstPaid):"all";
+    // the three methods side by side for these dates
+    const names={cerc2024:"CERC DSM 2024",legacy15:"Temporary Band",cerc2024x:"CERC DSM 2024 with X factor"};
+    g("pa_bcmp").innerHTML="Net DSM for these dates: "+Object.keys(names).map(id=>{const R=compute(id).rows,v=R.reduce((t,r)=>t+r.dsm+r.loss,0);
+      const on=id===g("pa_brule").value;return `<span style="${on?"font-weight:700;color:var(--ink,#16211d)":""}">${names[id]} ₹ ${r2(v)}</span>`}).join(" · ")+
+      (used0()?` <span>(the analysis above used ${esc(ruleName(dCur.meta.rule))})</span>`:"");
+    show();
+  }
+  const used0=()=>dCur&&dCur.meta.rule&&typeof ruleName==="function";
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  function pick(){const bd=g("pa_band").value,dir=g("pa_bdir").value;
+    return rows.filter(r=>r.dev!==0&&(bd==="all"||r.band===+bd)&&(dir==="all"||(dir==="under"?r.dev<0:r.dev>0)))}
+  function show(){
+    const L=pick(),un=L.filter(r=>r.dev<0),ov=L.filter(r=>r.dev>0),mwh=x=>x.reduce((t,r)=>t+Math.abs(r.dev)/4,0);
+    const dsm=L.reduce((t,r)=>t+r.dsm,0),loss=L.reduce((t,r)=>t+r.loss,0),xs=[...new Set(rows.map(r=>r.x))];
+    g("pa_bsum").innerHTML=[["Blocks",L.length.toLocaleString("en-IN")],["Under-injection",`${un.length} blocks · ${r2(mwh(un))} MWh`],["Over-injection",`${ov.length} blocks · ${r2(mwh(ov))} MWh`],["DSM penalty",`₹ ${r2(dsm)}`],["Revenue loss",`₹ ${r2(loss)}`],["Net DSM",`₹ ${r2(dsm+loss)}`]]
+      .map(([k,v])=>`<div class="kpi"><span>${k}</span><b style="font-size:15px">${v}</b></div>`).join("");
+    const MAX=500;
+    g("pa_btab").innerHTML=`<thead><tr><th>Date</th><th>Block</th><th>Time</th><th>Schedule MW</th><th>Actual MW</th><th>Deviation MW</th><th>Deviation %</th><th>Band</th><th>DSM penalty ₹</th><th>Revenue loss ₹</th></tr></thead><tbody>`+
+      L.slice(0,MAX).map(r=>`<tr><td>${r.date}</td><td>${r.b}</td><td>${tm(r.b)}</td><td>${r2(r.s)}</td><td>${r2(r.a)}</td><td style="color:${r.dev<0?"#b4321f":"#1f6f57"}">${r2(r.dev)}</td><td>${r2(r.pct)}%</td><td>${r.range}</td><td>${r2(r.dsm)}</td><td>${r2(r.loss)}</td></tr>`).join("")+"</tbody>";
+    const parts=[];
+    if(L.length>MAX)parts.push(`Showing the first ${MAX} of ${L.length.toLocaleString("en-IN")} blocks; the CSV has all of them.`);
+    else if(!L.length)parts.push("No blocks in this band for these dates.");
+    else parts.push("Negative deviation = under-injection, positive = over-injection.");
+    parts.push(xs.length===1&&xs[0]===100?"Deviation % is of available capacity (AvC).":`Deviation % is of the X-factor base (X = ${xs.join(" / ")}: X% of AvC plus the rest of the schedule).`);
+    if(skipped)parts.push(`${skipped} day(s) are before this method applied and are left out.`);
+    g("pa_bnote").textContent=parts.join(" ");
+  }
+  g("pa_brule").onchange=()=>pickRule(false);g("pa_band").onchange=show;g("pa_bdir").onchange=show;
+  g("pa_bcsv").onclick=()=>{const L=pick();if(!L.length)return;
+    const rn={cerc2024:"CERC DSM 2024",legacy15:"Temporary Band",cerc2024x:"CERC DSM 2024 with X factor"}[g("pa_brule").value];
+    const head="DSM method,Date,Block,Time,Schedule MW,Actual MW,Deviation MW,Deviation %,Band,DSM penalty Rs,Revenue loss Rs";
+    const body=L.map(r=>['"'+rn+'"',r.date,r.b,tm(r.b),r.s.toFixed(3),r.a.toFixed(3),r.dev.toFixed(3),r.pct.toFixed(2),'"'+r.range+'"',r.dsm.toFixed(2),r.loss.toFixed(2)].join(",")).join("\r\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+head+"\r\n"+body],{type:"text/csv;charset=utf-8"}));
+    a.download=`${(dCur.meta.spv||"plant").replace(/[^\w.-]+/g,"_")}_${g("pa_brule").value}_bands_${dCur.meta.from}_to_${dCur.meta.to}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
+})();
 </script>
 <script>/* JSZip 3.10 (MIT) *//*!
 
@@ -5299,6 +5383,7 @@ drawList();
       const ps=dCur.sum,pen=(ps.dsm||0)+(ps.loss||0);
       g("pa_penkpi").innerHTML=`<div class="kpi" style="grid-column:1/-1;background:#fff7e6;border-color:#f0c36d"><span>Net DSM = DSM penalty (under-injection) + revenue loss (over-injection) · ${esc(dCur.meta.rule?ruleName(dCur.meta.rule):"your bands")}</span><b>₹ ${pen.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})} <span style="font-size:15px;font-weight:600">(₹ ${(pen/1e7).toFixed(3)} crore)</span></b><span>Under-injection ₹ ${(ps.dsm||0).toLocaleString("en-IN",{maximumFractionDigits:0})} · Over-injection ₹ ${(ps.loss||0).toLocaleString("en-IN",{maximumFractionDigits:0})}</span></div>`;
       dPenalty("pa_pen");g("pa_penbox").classList.remove("hide");
+      if(window.paBands)paBands();
       msg("pa_msg",`${p.plant}: ${days.length} day(s), ${days[0].date} to ${days[days.length-1].date}.`);
       g("pa_rca").scrollIntoView({behavior:"smooth",block:"start"});
     }catch(x){msg("pa_msg","Could not analyse this plant: "+x.message,true)}
