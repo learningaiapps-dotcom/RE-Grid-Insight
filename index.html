@@ -2406,6 +2406,7 @@ spvFill();
   tb.addEventListener("click",()=>{if(on)return;on=true;fr.src="stu-dsm-calculator.html"});
   setInterval(()=>{try{if(!fr.offsetParent||!fr.contentDocument||!fr.contentDocument.body)return;const m=fr.contentDocument.querySelector("main"),h=m?Math.ceil(m.getBoundingClientRect().height):fr.contentDocument.documentElement.scrollHeight;if(h&&Math.abs(h-fr.offsetHeight)>8)fr.style.height=(h+10)+"px"}catch(e){}},700);
 })();
+
 </script>
 <script>/* JSZip 3.10 (MIT) *//*!
 
@@ -6113,14 +6114,16 @@ drawList();
     const days=(Date.parse(p.last)-Date.parse(p.first))/864e5+1;
     const s=clip(I.nosched,f,t),a=clip(I.noact,f,t),m=clip(I.missing,f,t),q=clip(I.partial,f,t);
     if(s)out.push(!f&&!t&&s.n>=days-(I.missing?I.missing.n:0)?`<b>No schedule on any date</b> in the published RPC data, so DSM penalty, Net DSM and revenue can't be worked out for this plant.`
-      :`<b>No schedule on ${s.n} day(s)</b> (${list(s)}): DSM penalty, Net DSM and revenue for these days are not reliable.`);
-    if(a)out.push(`<b>No actual injection on ${a.n} day(s)</b> (${list(a)}): on these days the plant is likely reported under its QCA (look at the QCA entry for these dates), or it was not running. Its DSM figures for these days are not reliable.`);
-    if(m)out.push(`<b>${m.n} day(s) missing</b> in the published data (${list(m)}): the RPC file for these days was not available.`);
+      :`<b>No schedule on ${s.n} day(s)</b> (${list(s)}): on these days the plant was likely reported in aggregation under its QCA, so its own DSM penalty, Net DSM and revenue are not reliable. See the QCA in QCA comparison.`);
+    if(a)out.push(`<b>No actual injection on ${a.n} day(s)</b> (${list(a)}): on these days the plant was likely reported in aggregation under its QCA (or it was not running), so its own DSM figures are not reliable. See the QCA in QCA comparison.`);
+    if(m)out.push(`<b>${m.n} day(s) not in the RPC files</b> (${list(m)}): on these days the plant was likely reported in aggregation under its QCA. See the QCA in QCA comparison.`);
     if(q)out.push(`<b>${q.n} day(s) with fewer than 96 blocks</b> (${list(q)}).`);
     return out;
   }
   function html(key,f,t){const p=byKey().get(key),it=items(p,f,t);if(!it.length)return "";
-    return `<div class="plnote" role="note">⚠ <b>Data note${f||t?" for these dates":""}: ${esc(p.plant)}</b><ul>${it.map(x=>`<li>${x}</li>`).join("")}</ul></div>`}
+    const qca=/QCA comparison/.test(it.join(""))&&!/qca/i.test(p.plant)&&document.getElementById("t9")?`<button type="button" class="alt plnote-qca" data-goqca="1" style="margin-top:6px">Open QCA comparison</button>`:"";
+    return `<div class="plnote" role="note">⚠ <b>Data note${f||t?" for these dates":""}: ${esc(p.plant)}</b><ul>${it.map(x=>`<li>${x}</li>`).join("")}</ul>${qca}</div>`}
+  document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-goqca]");if(!b)return;const t=document.getElementById("t9");if(t){t.click();const pn=document.getElementById("p9");(pn||t).scrollIntoView({behavior:"smooth",block:"start"})}});
   // put / refresh the note right after every plant drop-down
   let busy=false;
   function decorate(){
