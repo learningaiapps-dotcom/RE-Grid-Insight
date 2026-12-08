@@ -287,3 +287,46 @@ ${tabCode}${scripts}${start}${picker}
 </body></html>`);
   console.log("Built dist/" + site.id);
 }
+
+// ---------- Published copy: scramble (minify) the code that visitors' browsers receive ----------
+// The readable source stays in the repository; only dist/ is minified. Data blocks (type="text/plain",
+// JSON) and the vendor libraries are left as they are. A script that cannot be minified is kept as it is.
+// Set NO_MINIFY=1 to build a readable copy for checking.
+(async () => {
+  if (process.env.NO_MINIFY === "1") return;
+  const dist = path.join(root, "dist");
+  const fs = require("node:fs"), vm = require("node:vm");
+  const sb = {console}; sb.globalThis = sb; vm.createContext(sb);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "vendor", "terser.min.js"), "utf8"), sb);
+  const T = sb.Terser, opts = {compress: {passes: 1}, mangle: true, format: {comments: false}};
+  let ok = 0, kept = 0, saved = 0;
+  const min = async (code, label) => {
+    try { const r = await T.minify(code, opts); if (typeof r.code !== "string") throw new Error("no output"); ok++; return r.code; }
+    catch (e) { kept++; console.warn(`Not minified (kept as it is): ${label}: ${e.message}`); return code; }
+  };
+  async function html(file) {
+    const src = fs.readFileSync(file, "utf8");
+    const parts = src.split(/(<script\b[^>]*>[\s\S]*?<\/script>)/i);
+    for (let i = 0; i < parts.length; i++) {
+      const s = parts[i];
+      if (i % 2 === 0) { parts[i] = s.replace(/<!--(?!\[if)[\s\S]*?-->/g, ""); continue; }
+      const m = s.match(/^(<script\b([^>]*)>)([\s\S]*?)(<\/script>)$/i);
+      if (!m || /\bsrc\s*=/i.test(m[2]) || !m[3].trim()) continue;
+      const type = (m[2].match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
+      if (type && !/^(text\/javascript|module|application\/javascript)$/i.test(type)) continue;
+      parts[i] = m[1] + await min(m[3], path.relative(dist, file) + " #" + ((i + 1) / 2)) + m[4];
+    }
+    const outText = parts.join("");
+    saved += src.length - outText.length; fs.writeFileSync(file, outText);
+  }
+  const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory()
+    ? (["vendor", "data", "samples"].includes(e.name) ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
+  for (const f of walk(dist)) {
+    if (/\.html$/i.test(f)) await html(f);
+    else if (/\.js$/i.test(f) && !/\.min\.js$/i.test(f)) {
+      const src = fs.readFileSync(f, "utf8"), o = await min(src, path.relative(dist, f));
+      saved += src.length - o.length; fs.writeFileSync(f, o);
+    }
+  }
+  console.log(`Minified ${ok} script(s)${kept ? `, ${kept} kept as they are` : ""}; ${Math.round(saved / 1024)} KB smaller.`);
+})().catch(e => { console.warn("Minify step skipped: " + e.message); });
