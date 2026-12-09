@@ -5226,7 +5226,7 @@ drawList();
   let picked=new Set(),started=false;
   // every entity in the uploaded RPC data whose name says QCA: new QCAs appear by themselves, old ones keep their dates
   const isBess=p=>/\bbess\b/i.test(p.plant);
-  const qcas=()=>(window.REHIST?REHIST.plants():[]).filter(p=>/qca/i.test(p.plant)).sort((a,b)=>a.region.localeCompare(b.region)||isBess(a)-isBess(b)||a.plant.localeCompare(b.plant,undefined,{numeric:true,sensitivity:"base"}));
+  const qcas=()=>(window.REHIST?REHIST.plants():[]).filter(p=>/qca/i.test(p.plant)&&!/infirm/i.test(p.plant)).sort((a,b)=>a.region.localeCompare(b.region)||isBess(a)-isBess(b)||a.plant.localeCompare(b.plant,undefined,{numeric:true,sensitivity:"base"}));
   const regionLast=R=>(window.REHIST?REHIST.plants():[]).filter(p=>p.region===R).map(p=>p.last).sort().pop()||"";
   const stale=p=>{const L=regionLast(p.region);return L&&p.last&&(Date.parse(L)-Date.parse(p.last))/864e5>30};
   const chosen=()=>qcas().filter(p=>picked.has(p.key));
@@ -5236,7 +5236,7 @@ drawList();
     const item=p=>`<label><input type="checkbox" data-k="${esc(p.key)}"${picked.has(p.key)?" checked":""}><span><b>${esc(p.plant)}</b><br><span class="note">${p.first} to ${p.last}${stale(p)?' · <span style="color:#b45309">no recent data</span>':""}</span></span></label>`;
     g("qp_list").innerHTML=list.length?regs.map(R=>{const a=list.filter(p=>p.region===R&&!isBess(p)),bs=list.filter(p=>p.region===R&&isBess(p));
       return (a.length?`<h4>${R}</h4><div class="qp-g">${a.map(item).join("")}</div>`:"")+(bs.length?`<h4>${R} · BESS QCAs</h4><div class="qp-g">${bs.map(item).join("")}</div>`:"")}).join("")
-      +`<p class="note" style="margin-top:6px">The list is built from the uploaded RPC data: any entity with “QCA” in its name appears here by itself. A QCA that stopped (dissolved or merged) keeps its dates and is marked “no recent data” after 30 days without data.</p>`:`<p class="note">No published QCA data found.</p>`;
+      +`<p class="note" style="margin-top:6px">The list is built from the uploaded RPC data: any entity with “QCA” in its name appears here by itself (infirm-power entries are left out). A QCA that stopped (dissolved or merged) keeps its dates and is marked “no recent data” after 30 days without data.</p>`:`<p class="note">No published QCA data found.</p>`;
     if(window.pubRange)pubRange("qp_from","qp_to","qp_rng",chosen());
     incDates();
   }
