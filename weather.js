@@ -58,9 +58,10 @@ async function geocode(name,country,state=""){
   return list.find(p=>m(p.country)===hint||m(p.country_code)===hint)||list.find(p=>m(p.country).includes(hint)||m(p.admin1).includes(hint))||null;
 }
 const addDays=(d,n)=>{const t=new Date(d+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
-// Google WeatherNext 3 (ensemble mean) comes from Open-Meteo's ensemble service as hourly values:
-// turned into 15-minute blocks (radiation: the hour's average for its 4 blocks; wind: straight line between hours).
-// It has no 80 m wind, so the 100 m wind is used for hub height.
+// Google WeatherNext 3 (ensemble mean) comes from Open-Meteo's ensemble service as hourly values, turned into
+// 15-minute blocks. Radiation: each hourly value is the average of the hour that STARTS at its time; it is placed at the
+// middle of that hour and the blocks follow a straight line between hour middles (a smooth curve, not steps).
+// Wind is instantaneous: a straight line between hours. It has no 80 m wind, so the 100 m wind is used for hub height.
 async function getWN3(m,p,d1,d2){
   const u=`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.latitude}&longitude=${p.longitude}&hourly=shortwave_radiation,wind_speed_10m,wind_speed_100m&wind_speed_unit=ms&timezone=auto&start_date=${d1}&end_date=${addDays(d2,1)}&models=${m[1]}`;
   const j=await (await fetch(u)).json();
@@ -70,12 +71,16 @@ async function getWN3(m,p,d1,d2){
   if(!T||!T.length||(!G.length&&!W100.length))throw new Error("No WeatherNext 3 data for these dates");
   const idx=new Map(T.map((t,i)=>[t,i])),out={time:[],ghi:[],w10:[],w80:[]};
   const lerp=(A,i,f)=>{const a=A[i],b=A[i+1];return a==null?null:b==null?(f===0?a:null):a+(b-a)*f};
+  // block middle = hour + (q*15+7.5) min; hour middles are at :30
+  const ghiAt=(A,i,q)=>{const t=(q*15+7.5)/60;if(A[i]==null)return null;if(A[i]===0)return 0; // a dark hour stays 0
+    const j=t<0.5?i-1:i+1,f=t<0.5?(0.5-t):(t-0.5),o=A[j];
+    const v=o==null?A[i]:A[i]+(o-A[i])*f;return Math.max(0,Math.round(v*10)/10)};
   for(let d=d1;d<=d2;d=addDays(d,1))for(let h=0;h<24;h++){
     const hh=String(h).padStart(2,"0"),i=idx.get(`${d}T${hh}:00`);
     for(let q=0;q<4;q++){
       out.time.push(`${d}T${hh}:${String(q*15).padStart(2,"0")}`);
       if(i==null){out.ghi.push(null);out.w10.push(null);out.w80.push(null);continue}
-      out.ghi.push(G.length?(G[i+1]??null):null);          // hourly radiation is the average of the hour that ends at the next time
+      out.ghi.push(G.length?ghiAt(G,i,q):null);
       out.w10.push(W10.length?lerp(W10,i,q/4):null);out.w80.push(W100.length?lerp(W100,i,q/4):null);
     }
   }
@@ -785,8 +790,8 @@ $("go").onclick=async()=>{
     msg("Fetching model data…");
     const settled=await Promise.allSettled(sel.map(i=>getModel(MODELS[i],p,d,d2)));
     results=[];const fails=[];
-    settled.forEach((s,k)=>s.status==="fulfilled"?results.push(s.value):fails.push(MODELS[sel[k]][0]));
-    if(!results.length){msg("No model returned data for this place and date. Try other models (each covers certain regions) or a nearer date.",true);return}
+    settled.forEach((s,k)=>s.status==="fulfilled"?results.push(s.value):fails.push(MODELS[sel[k]][0]+" ("+(s.reason&&/fetch|network/i.test(s.reason.message)?"could not reach the weather service; your network may block it":(s.reason&&s.reason.message)||"no data")+")"));
+    if(!results.length){msg(`No model returned data for this place and date: ${fails.join(", ")}. Try other models (each covers certain regions) or a nearer date.`,true);return}
     msg(fails.length?`No data from: ${fails.join(", ")}. These models may not cover this place or date.`:"",!!fails.length);
     label=fetchedLabel;
     weatherLocation={coords:c,name:label};
