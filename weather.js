@@ -17,14 +17,15 @@ const MODELS=[
 ["HARMONIE (DMI)","dmi_seamless","Denmark · 2 km"],
 ["ARPAE","italia_meteo_arpae_icon_2i","ItaliaMeteo · 2 km"],
 ["AROME Austria","geosphere_seamless","GeoSphere Austria · 2.5 km"],
-["ALADIN","chmi_aladin","CHMI, Czech Rep. · 1-2.3 km"]
+["ALADIN","chmi_aladin","CHMI, Czech Rep. · 1-2.3 km"],
+["WeatherNext 3","google_weathernext3_ensemble_mean","Google DeepMind AI · 10 km · hourly, wind at 100 m"]
 ];
 const INFO={icon_seamless:["3 hours","7.5 days","dwd_icon"],gfs_seamless:["hour","16 days","ncep_gfs025"],meteofrance_seamless:["hour","4 days","meteofrance_arpege_world025"],
 ecmwf_ifs025:["6 hours","15 days","ecmwf_ifs025"],ecmwf_aifs025_single:["6 hours","15 days","ecmwf_aifs025_single"],ukmo_seamless:["hour","7 days","ukmo_global_deterministic_10km"],
 kma_seamless:["6 hours","12 days","kma_gdps"],jma_seamless:["3 hours","11 days","jma_gsm"],meteoswiss_icon_seamless:["3 hours","5 days","meteoswiss_icon_ch1"],
 metno_seamless:["hour","2.5 days","metno_nordic_pp"],gem_seamless:["6 hours","10 days","cmc_gem_gdps"],bom_access_global:["6 hours","10 days","bom_access_global"],
 cma_grapes_global:["6 hours","10 days","cma_grapes_global"],knmi_seamless:["hour","2.5 days","knmi_harmonie_arome_europe"],dmi_seamless:["3 hours","2.5 days","dmi_harmonie_arome_europe"],
-italia_meteo_arpae_icon_2i:["12 hours","3 days","italia_meteo_arpae_icon_2i"],geosphere_seamless:["3 hours","2.5 days","geosphere_arome_austria"],chmi_aladin:["6 hours","3 days",null]};
+italia_meteo_arpae_icon_2i:["12 hours","3 days","italia_meteo_arpae_icon_2i"],geosphere_seamless:["3 hours","2.5 days","geosphere_arome_austria"],chmi_aladin:["6 hours","3 days",null],google_weathernext3_ensemble_mean:["6 hours","15 days",null]};
 const COLORS=["#2563eb","#ea580c","#16a34a"];
 const $=id=>document.getElementById(id);
 let results=[],chart=null,label="",weatherLocation=null;
@@ -57,7 +58,32 @@ async function geocode(name,country,state=""){
   return list.find(p=>m(p.country)===hint||m(p.country_code)===hint)||list.find(p=>m(p.country).includes(hint)||m(p.admin1).includes(hint))||null;
 }
 const addDays=(d,n)=>{const t=new Date(d+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+// Google WeatherNext 3 (ensemble mean) comes from Open-Meteo's ensemble service as hourly values:
+// turned into 15-minute blocks (radiation: the hour's average for its 4 blocks; wind: straight line between hours).
+// It has no 80 m wind, so the 100 m wind is used for hub height.
+async function getWN3(m,p,d1,d2){
+  const u=`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${p.latitude}&longitude=${p.longitude}&hourly=shortwave_radiation,wind_speed_10m,wind_speed_100m&wind_speed_unit=ms&timezone=auto&start_date=${d1}&end_date=${addDays(d2,1)}&models=${m[1]}`;
+  const j=await (await fetch(u)).json();
+  if(j.error||!j.hourly)throw new Error(j.reason||"No data");
+  const H=j.hourly,key=b=>Object.keys(H).find(k=>k===b)||Object.keys(H).find(k=>k.startsWith(b)&&!/_p\d\d|_spread|_member/.test(k));
+  const T=H.time,G=H[key("shortwave_radiation")]||[],W10=H[key("wind_speed_10m")]||[],W100=H[key("wind_speed_100m")]||[];
+  if(!T||!T.length||(!G.length&&!W100.length))throw new Error("No WeatherNext 3 data for these dates");
+  const idx=new Map(T.map((t,i)=>[t,i])),out={time:[],ghi:[],w10:[],w80:[]};
+  const lerp=(A,i,f)=>{const a=A[i],b=A[i+1];return a==null?null:b==null?(f===0?a:null):a+(b-a)*f};
+  for(let d=d1;d<=d2;d=addDays(d,1))for(let h=0;h<24;h++){
+    const hh=String(h).padStart(2,"0"),i=idx.get(`${d}T${hh}:00`);
+    for(let q=0;q<4;q++){
+      out.time.push(`${d}T${hh}:${String(q*15).padStart(2,"0")}`);
+      if(i==null){out.ghi.push(null);out.w10.push(null);out.w80.push(null);continue}
+      out.ghi.push(G.length?(G[i+1]??null):null);          // hourly radiation is the average of the hour that ends at the next time
+      out.w10.push(W10.length?lerp(W10,i,q/4):null);out.w80.push(W100.length?lerp(W100,i,q/4):null);
+    }
+  }
+  if(!out.ghi.some(v=>v!=null)&&!out.w80.some(v=>v!=null))throw new Error("No WeatherNext 3 data for these dates");
+  return {name:m[0],id:m[1],...out};
+}
 async function getModel(m,p,d1,d2){
+  if(m[1]==="google_weathernext3_ensemble_mean")return getWN3(m,p,d1,d2);
   const today=new Date().toISOString().slice(0,10),chunks=[];
   for(let s=d1;s<=d2;s=addDays(s,31)){const e=addDays(s,30);chunks.push([s,e<d2?e:d2])}
   const parts=await Promise.all(chunks.map(async([a,b])=>{
