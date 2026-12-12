@@ -91,30 +91,12 @@ tr.tot td{font-weight:700;background:var(--accbg)}
 
 <section id="s3">
 <h2><span class="step">3</span>Irradiation and set point (96 blocks a day)</h2>
-<div class="tpl" id="impbox">
-<b>Import weather data</b>
-<p class="note" style="margin:4px 0 8px">Get the forecast (or past forecast) irradiance for the plant's location straight from the weather service, in 15-minute blocks.</p>
-<div class="frow">
-<div class="f"><label for="ilat">Latitude</label><input id="ilat" type="number" step="any" placeholder="e.g. 23.8431"></div>
-<div class="f"><label for="ilon">Longitude</label><input id="ilon" type="number" step="any" placeholder="e.g. 69.7303"></div>
-<div class="f"><label for="id1">From date</label><input id="id1" type="date"></div>
-<div class="f"><label for="id2">To date</label><input id="id2" type="date"></div>
-</div>
-<div class="frow" style="margin-top:10px">
-<div class="f"><label for="imod">Weather model</label><select id="imod">
-<option value="best_match">Best available for the place</option><option value="ecmwf_ifs025">ECMWF IFS</option><option value="icon_seamless">ICON (DWD)</option><option value="gfs_seamless">GFS (NOAA)</option><option value="ecmwf_aifs025_single">ECMWF AIFS</option><option value="google_weathernext3_ensemble_mean">WeatherNext 3 (Google)</option></select></div>
-<div class="f"><label for="ityp">Irradiance on</label><select id="ityp"><option value="poa">Tilted panels (POA)</option><option value="ghi">Horizontal ground (GHI)</option></select></div>
-<div class="f" id="tiltf"><label for="itilt">Panel tilt (degrees)</label><input id="itilt" type="number" step="any" placeholder="e.g. 20"></div>
-<div class="f" id="azf"><label for="iaz">Panel facing (0 = south, −90 = east, 90 = west)</label><input id="iaz" type="number" step="any" value="0"></div>
-</div>
-<div class="row"><button id="imp" type="button">Import weather data</button><button class="ghost" id="wxfill" type="button">Use the place from the Weather data tab</button></div>
-<div class="note" id="impmsg"></div>
-</div>
-<details class="tpl" id="wxbox" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Or take a model already loaded in the Weather data tab</summary>
+<div class="tpl" id="wxbox"><b>Weather data</b>
+<p class="note" style="margin:4px 0 8px">Get the 96-block data in the <b>Weather data</b> tab and click <b>Export to Solar ideal generation</b> there, or pick a loaded model here.</p>
 <div class="row"><div style="flex:0 1 220px"><label for="wxm">Model</label><select id="wxm"><option value="">Weather data not loaded yet</option></select></div>
 <button class="ghost" id="wxuse" type="button">Use this forecast</button></div>
 <div class="note" id="wxmsg"></div>
-</details>
+</div>
 <div class="tpl" style="margin-top:10px">
 <b>Or use your own data</b>
 <p class="note" style="margin:4px 0 8px">Download the template, fill <b>Irradiance (W/m²)</b> for each block (block 1 = 00:00–00:15 … block 96 = 23:45–24:00) and, if you have it, the <b>SetPoint (MW)</b> given by the grid. Leave SetPoint empty where there was no restriction.</p>
@@ -265,69 +247,18 @@ $("wxuse").onclick=()=>{
   if(!r){return}
   const lines=[];r.time.forEach((t,i)=>{const g=r.ghi[i];if(g==null)return;const d=t.slice(0,10).split("-").reverse().join("-");const h=+t.slice(11,13),m=+t.slice(14,16);lines.push(`${d}\t${h*4+Math.floor(m/15)+1}\t${(+g).toFixed(1)}\t`)});
   if(!lines.length){$("wxmsg").textContent=`${r.name} has no solar radiation for these dates.`;return}
-  $("data").value=lines.join("\n");$("wxmsg").textContent=`${r.name}: ${lines.length} block(s) of solar radiation (GHI) put in below.`;run(true);
+  const keep=new Map();parse($("data").value).rows.forEach(r=>{if(r.sp!=null)keep.set(r.date+"|"+r.b,r.sp)});
+  $("data").value=lines.map(l=>{const c=l.split("\t"),sp=keep.get(c[0]+"|"+c[1]);return sp==null?l:`${c[0]}\t${c[1]}\t${c[2]}\t${sp}`}).join("\n");$("wxmsg").textContent=`${r.name}: ${lines.length} block(s) of solar radiation (GHI) put in below.`;run(true);
 };
 window.useWxModel=name=>{
   fillWx();const w=wx(),L=w&&w.results||[],i=L.findIndex(r=>r.name===name);if(i<0)return;
-  $("wxm").value=String(i);$("wxbox").open=true;$("wxuse").click();
+  $("wxm").value=String(i);$("wxuse").click();
   $("wxmsg").textContent=`Exported from the Weather data tab: ${$("wxmsg").textContent} Enter your plant details above if not done yet; the ideal generation is shown below.`;
   setTimeout(()=>{const k=document.querySelector(".kpis,#kpi,#res")||$("wxbox");k.scrollIntoView({behavior:"smooth",block:"start"})},300);
 };
 setInterval(()=>{if(document.visibilityState==="visible"&&$("wxm").options.length<=1&&!$("wxm").value)fillWx()},3000);
 
 
-/* ---------- import weather data straight from Open-Meteo ---------- */
-const addDays=(d,n)=>{const t=new Date(d+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
-const today=()=>{const t=new Date();return t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate())};
-$("id1").value=today();$("id2").value=today();
-function typUI(){const poa=$("ityp").value==="poa";$("tiltf").hidden=!poa;$("azf").hidden=!poa}
-$("ityp").onchange=typUI;typUI();
-$("ilat").addEventListener("change",()=>{if(!$("itilt").value&&num($("ilat").value)!=null)$("itilt").value=Math.round(Math.abs(num($("ilat").value)))});
-$("wxfill").onclick=()=>{const w=wx(),m=w&&w.label&&w.label.match(/\((-?[\d.]+),\s*(-?[\d.]+)\)/);
-  if(!m){$("impmsg").textContent="Open the Weather data tab and get the 96-block data for the place first.";return}
-  $("ilat").value=m[1];$("ilon").value=m[2];if(!$("itilt").value)$("itilt").value=Math.round(Math.abs(+m[1]));$("impmsg").textContent="Place taken from the Weather data tab: "+w.label+".";};
-function toLines(time,vals){const out=[];time.forEach((t,i)=>{const v=vals[i];if(v==null)return;const d=t.slice(0,10).split("-").reverse().join("-");out.push(`${d}\t${+t.slice(11,13)*4+Math.floor(+t.slice(14,16)/15)+1}\t${(+v).toFixed(1)}\t`)});return out}
-// hourly averages (hour starting at its time) -> smooth 15-minute blocks; dark hours stay 0
-function hourlyTo15(T,G,d1,d2){const idx=new Map(T.map((t,i)=>[t,i])),time=[],vals=[];
-  for(let d=d1;d<=d2;d=addDays(d,1))for(let h=0;h<24;h++){const hh=pad(h),i=idx.get(`${d}T${hh}:00`);
-    for(let q=0;q<4;q++){time.push(`${d}T${hh}:${pad(q*15)}`);if(i==null||G[i]==null){vals.push(null);continue}if(G[i]===0){vals.push(0);continue}
-      const t=(q*15+7.5)/60,j=t<0.5?i-1:i+1,f=t<0.5?0.5-t:t-0.5,o=G[j];vals.push(Math.max(0,o==null?G[i]:G[i]+(o-G[i])*f))}}
-  return {time,vals}}
-$("imp").onclick=async()=>{
-  const la=num($("ilat").value),lo=num($("ilon").value),d1=$("id1").value,d2=$("id2").value||d1,mod=$("imod").value,poa=$("ityp").value==="poa";
-  const tilt=num($("itilt").value),az=num($("iaz").value)||0;
-  if(la==null||lo==null)return $("impmsg").textContent="Enter the latitude and longitude of the plant.";
-  if(!d1||d2<d1)return $("impmsg").textContent="Check the dates.";
-  if((new Date(d2)-new Date(d1))/864e5>92)return $("impmsg").textContent="Please choose 93 days or less.";
-  if(poa&&tilt==null)return $("impmsg").textContent="Enter the panel tilt (or choose horizontal GHI).";
-  $("imp").disabled=true;$("impmsg").textContent="Importing weather data…";
-  try{
-    let lines,note="";
-    if(mod==="google_weathernext3_ensemble_mean"){
-      const u=`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${la}&longitude=${lo}&hourly=shortwave_radiation&timezone=auto&start_date=${d1}&end_date=${addDays(d2,1)}&models=${mod}`;
-      const j=await (await fetch(u)).json();if(j.error||!j.hourly)throw new Error(j.reason||"no data");
-      const k=Object.keys(j.hourly).find(x=>x.startsWith("shortwave_radiation")&&!/_p\d\d/.test(x));
-      const r=hourlyTo15(j.hourly.time,j.hourly[k]||[],d1,d2);lines=toLines(r.time,r.vals);
-      if(poa)note=" WeatherNext 3 gives horizontal irradiance only, so GHI was used.";
-    }else{
-      const old=d1<addDays(today(),-90),host=old?"https://historical-forecast-api.open-meteo.com/v1/forecast":"https://api.open-meteo.com/v1/forecast";
-      const v=poa?"global_tilted_irradiance":"shortwave_radiation",extra=poa?`&tilt=${tilt}&azimuth=${az}`:"";
-      const u=`${host}?latitude=${la}&longitude=${lo}&minutely_15=${v}&hourly=${v}${extra}&timezone=auto&start_date=${d1}&end_date=${d2}${mod==="best_match"?"":"&models="+mod}`;
-      const j=await (await fetch(u)).json();if(j.error)throw new Error(j.reason||"no data");
-      const m=j.minutely_15;
-      if(m&&m[v]&&m[v].some(x=>x!=null))lines=toLines(m.time,m[v]);
-      else if(j.hourly&&j.hourly[v]){const r=hourlyTo15(j.hourly.time,j.hourly[v],d1,d2);lines=toLines(r.time,r.vals);note=" This model gives hourly values, smoothed into 15-minute blocks."}
-      else throw new Error("no irradiance for this place and date");
-    }
-    if(!lines||!lines.length)throw new Error("no irradiance for this place and date");
-    // keep set points already typed for the same date and block
-    const keep=new Map();parse($("data").value).rows.forEach(r=>{if(r.sp!=null)keep.set(r.date+"|"+r.b,r.sp)});
-    $("data").value=lines.map(l=>{const c=l.split("\t"),sp=keep.get(c[0]+"|"+c[1]);return sp==null?l:`${c[0]}\t${c[1]}\t${c[2]}\t${sp}`}).join("\n");
-    $("impmsg").textContent=`Imported ${lines.length} block(s) of ${poa&&!note.includes("GHI")?"tilted (POA)":"horizontal (GHI)"} irradiance from ${$("imod").selectedOptions[0].textContent}.${note}${keep.size?" Set points already entered were kept.":""}`;
-    run(true);
-  }catch(e){$("impmsg").textContent="The weather data could not be imported: "+(/fetch|network/i.test(e.message)?"the weather service could not be reached (your network may block it)":e.message)+"."}
-  finally{$("imp").disabled=false}
-};
 /* ---------- template, upload ---------- */
 const dmy=d=>pad(d.getDate())+"-"+pad(d.getMonth()+1)+"-"+d.getFullYear();
 (function(){const t=new Date();$("tdate").value=t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate())})();
