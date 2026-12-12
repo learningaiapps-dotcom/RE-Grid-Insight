@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar ideal generation</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#16211d;--mute:#5d6b65;--line:#d8dfdb;--acc:#0f6b57;--accbg:#e1f1ec;--bad:#b4321f;--warn:#9a6a00}
+@media (prefers-color-scheme:dark){:root{--bg:#101715;--card:#18221f;--ink:#e6eeea;--mute:#9baba4;--line:#2c3a35;--acc:#4cc2a4;--accbg:#173a31;--bad:#ff8d78;--warn:#e8b64a}}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px 14px 40px}
+html.embedded main{max-width:none;padding:0 0 12px}
+html.embedded .intro{display:none}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:16px;margin:0 0 10px}
+h3{font-size:13px;margin:0 0 8px;color:var(--mute);font-weight:600}
+.sub{color:var(--mute);margin:0 0 16px;font-size:13px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:12px;margin-right:8px;vertical-align:1px}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:110px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button,.upl span{font:inherit;font-weight:600;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;padding:8px 14px;cursor:pointer;display:inline-block}
+button.ghost{background:transparent;color:var(--acc)}
+.upl{margin:0;font-size:15px;color:inherit}
+.frow{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.frow .f{flex:0 1 190px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.formula{border-left:4px solid var(--acc);background:var(--bg);padding:8px 12px;border-radius:0 6px 6px 0;margin:10px 0;font-family:Cambria,Georgia,serif;font-size:15px}
+.formula small{font-family:"Segoe UI",system-ui,sans-serif;color:var(--mute);font-size:12px;display:block}
+.pr{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}
+.pr b.big{font-size:22px;color:var(--acc)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink);margin:6px 0 0}.chk input{width:auto}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.msg{margin-top:8px;font-size:13px;color:var(--warn)}
+.tpl{border:1px dashed var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg)}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--mute)}
+.kpi.cut b{color:var(--bad)}
+.scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--accbg);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:700;background:var(--accbg)}
+.cutc{color:var(--bad)}
+.chartbox{margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="intro">
+<h1>Solar ideal generation</h1>
+<p class="sub">Ideal (possible) solar generation from irradiation, using the plant's budget performance ratio, and the curtailment against the dispatched set point.</p>
+</div>
+
+<section id="s1">
+<h2><span class="step">1</span>Budget PR</h2>
+<div class="formula">Budget PR = (Budgeted net export + Curtailment budget) ÷ (Budgeted irradiation × Budget DC capacity)
+<small>Use the same period for all three budget figures (for example a month or a year). Irradiation in kWh/m², energy in MWh, capacity in MWp.</small></div>
+<label class="chk"><input type="checkbox" id="prdirect"> I already know the Budget PR</label>
+<div class="frow" id="prcalc" style="margin-top:8px">
+<div class="f"><label for="bexp">Budgeted net export (MWh)</label><input id="bexp" type="number" step="any" value="14400"></div>
+<div class="f"><label for="bcur">Curtailment budget (MWh)</label><input id="bcur" type="number" step="any" value="300"></div>
+<div class="f"><label for="birr">Budgeted irradiation (kWh/m²)</label><input id="birr" type="number" step="any" value="180"></div>
+<div class="f"><label for="bdc">Budget DC capacity (MWp)</label><input id="bdc" type="number" step="any" value="100"></div>
+</div>
+<div class="frow" id="prown" hidden style="margin-top:8px">
+<div class="f"><label for="prv">Budget PR (%)</label><input id="prv" type="number" step="any" value="81.67"></div>
+</div>
+<div class="pr"><span>Budget PR</span><b class="big" id="prout">–</b><span class="note" id="prnote" style="margin:0"></span></div>
+</section>
+
+<section id="s2">
+<h2><span class="step">2</span>Plant</h2>
+<div class="frow">
+<div class="f"><label for="dc">DC capacity (MWp)</label><input id="dc" type="number" step="any" value="100"></div>
+<div class="f"><label for="ac">Export limit / AC capacity (MW, optional)</label><input id="ac" type="number" step="any" placeholder="no limit"></div>
+</div>
+<div class="formula">Ideal power (MW) = Budget PR × DC capacity (MWp) × Irradiance (W/m²) ÷ 1000
+<small>For a 15-minute block, ideal energy (MWh) = ideal power ÷ 4. If an export limit is given, ideal power is capped at it.</small></div>
+<div class="formula">Curtailment (kWh) = Ideal power − Set point
+<small>Counted only in blocks where a set point is given and it is below the ideal power: (ideal − set point) MW × 0.25 h × 1000.</small></div>
+</section>
+
+<section id="s3">
+<h2><span class="step">3</span>Irradiation and set point (96 blocks a day)</h2>
+<div class="tpl" id="wxbox">
+<b>Use the weather forecast</b>
+<p class="note" style="margin:4px 0 8px">Takes the solar radiation (GHI, W/m²) of a model from the <b>Weather data</b> tab. Get the 96-block data there first.</p>
+<div class="row" style="margin-top:0"><div style="flex:0 1 220px"><label for="wxm">Model</label><select id="wxm"><option value="">Weather data not loaded yet</option></select></div>
+<button class="ghost" id="wxuse" type="button">Use this forecast</button></div>
+<div class="note" id="wxmsg"></div>
+</div>
+<div class="tpl" style="margin-top:10px">
+<b>Or use your own data</b>
+<p class="note" style="margin:4px 0 8px">Download the template, fill <b>Irradiance (W/m²)</b> for each block (block 1 = 00:00–00:15 … block 96 = 23:45–24:00) and, if you have it, the <b>SetPoint (MW)</b> given by the grid. Leave SetPoint empty where there was no restriction.</p>
+<div class="row" style="margin-top:0">
+<div style="flex:0 1 170px"><label for="tdate">Date in the template</label><input id="tdate" type="date"></div>
+<div style="flex:0 1 110px"><label for="tdays">Number of days</label><input id="tdays" type="number" value="1" min="1" max="31"></div>
+<button class="ghost" id="tplX" type="button">Download template (Excel)</button>
+<button class="ghost" id="tplC" type="button">Download template (CSV)</button>
+<label class="upl"><input id="upl" type="file" accept=".xlsx,.xls,.csv,.txt" hidden><span>Upload filled file</span></label>
+</div>
+<div class="note" id="tmsg"></div>
+</div>
+<p class="note" style="margin-top:12px">Or paste rows from Excel: <b>Date, Block, Irradiance (W/m²), SetPoint (MW)</b>. SetPoint may be left out.</p>
+<textarea id="data" spellcheck="false" placeholder="10-12-2026	1	0	&#10;10-12-2026	30	412	60&#10;..."></textarea>
+<div class="row"><button id="run" type="button">Calculate ideal generation</button><button class="ghost" id="ex" type="button">Load sample day</button><button class="ghost" id="clr" type="button">Clear</button></div>
+<div class="msg" id="msg"></div>
+<p class="note">Irradiance should match the budget: if the budget irradiation is in the plane of the panels (POA / tilted), use POA irradiance. Weather models give horizontal GHI, which is usually lower than POA for fixed-tilt plants, so the ideal figure from a forecast is an estimate.</p>
+</section>
+
+<section id="out" hidden>
+<h2><span class="step">4</span>Results</h2>
+<div class="kpis" id="kpis"></div>
+<div class="chartbox">
+<div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Ideal generation, set point and curtailment</h2>
+<div style="flex:0 1 200px" id="cdaywrap"><label for="cday">Day</label><select id="cday"></select></div></div>
+<div style="position:relative;height:340px;margin-top:8px"><canvas id="chart" role="img" aria-label="Ideal power, set point and curtailment by block"></canvas></div>
+<p class="note">Red bars = curtailment (ideal power above the set point). The dotted line is irradiance (right-hand scale).</p>
+</div>
+<h2 style="margin-top:16px">Daily summary</h2>
+<div class="scroll"><table id="daily"></table></div>
+<h2 style="margin-top:16px">Block-wise detail</h2>
+<div class="scroll"><table id="blocks"></table></div>
+<div class="row"><button id="dlB" type="button">Download block-wise CSV</button><button class="ghost" id="dlD" type="button">Download daily CSV</button><span class="note" id="cmsg"></span></div>
+</section>
+</main>
+<script>
+if(window.parent!==window)document.documentElement.classList.add("embedded");
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(String(v).replace(/,/g,""));return isNaN(n)?null:n};
+const fmt=(v,d=2)=>v==null?"–":Number(v).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pad=n=>String(n).padStart(2,"0");
+const tm=b=>{const m=(b-1)*15;return pad(Math.floor(m/60))+":"+pad(m%60)};
+
+/* ---------- Budget PR ---------- */
+function budgetPR(){
+  if($("prdirect").checked){const v=num($("prv").value);return v==null?null:v/100}
+  const e=num($("bexp").value),c=num($("bcur").value)||0,i=num($("birr").value),d=num($("bdc").value);
+  if(e==null||!i||!d)return null;
+  return (e+c)/(i*d);
+}
+function showPR(){
+  $("prcalc").hidden=$("prdirect").checked;$("prown").hidden=!$("prdirect").checked;
+  const p=budgetPR();
+  $("prout").textContent=p==null?"–":fmt(p*100)+" %";
+  $("prnote").textContent=p==null?"Fill all budget figures.":p>1?"Above 100%: check the units (MWh, kWh/m², MWp) and that all figures are for the same period.":p<0.5?"Below 50%: check the figures.":"";
+  if(!$("out").hidden)run(false);
+}
+["prdirect","bexp","bcur","birr","bdc","prv"].forEach(id=>$(id).addEventListener("input",showPR));
+$("prdirect").addEventListener("change",showPR);
+["dc","ac"].forEach(id=>$(id).addEventListener("input",()=>{if(!$("out").hidden)run(false)}));
+
+/* ---------- reading rows ---------- */
+function blkIdx(b){const s=String(b).trim();let m;if(/^\d+$/.test(s))return parseInt(s,10);if(m=s.match(/^(\d{1,2}):(\d{2})/))return Math.floor((+m[1]*60+ +m[2])/15)+1;return null}
+function parse(txt){
+  const rows=[],bad=[];
+  txt.split(/\r?\n/).forEach((ln,i)=>{
+    if(!ln.trim())return;
+    const c=ln.split(/\t|;|,/).map(s=>s.trim());
+    if(c.length<3)return;
+    const date=c[0].split(/[ T]/)[0],b=blkIdx(c[1]),g=num(c[2]),sp=c.length>3&&c[3]!==""?num(c[3]):null;
+    if(b==null||b<1||b>96||g==null){if(i>0)bad.push(i+1);return}
+    rows.push({date,b,g:Math.max(0,g),sp});
+  });
+  return {rows,bad};
+}
+
+/* ---------- calculation ---------- */
+let R=[],D=[],CH=null;
+function run(scroll){
+  const pr=budgetPR(),dc=num($("dc").value),ac=num($("ac").value);
+  if(pr==null){$("msg").textContent="Fill the budget figures in step 1 (or tick \"I already know the Budget PR\").";return}
+  if(!dc){$("msg").textContent="Enter the DC capacity in step 2.";return}
+  const {rows,bad}=parse($("data").value);
+  if(!rows.length){$("msg").textContent="No valid rows found. Each row needs a date, a block and the irradiance.";$("out").hidden=true;return}
+  $("msg").textContent=bad.length?`Skipped unreadable line(s): ${bad.slice(0,8).join(", ")}`:"";
+  R=rows.map(r=>{
+    let ideal=pr*dc*r.g/1000;const capped=ac&&ideal>ac;if(capped)ideal=ac;
+    const cut=r.sp!=null&&r.sp<ideal?(ideal-r.sp):0;
+    return {...r,ideal,capped,cutMW:cut,cutKWh:cut*0.25*1000};
+  });
+  const days=new Map();
+  R.forEach(r=>{if(!days.has(r.date))days.set(r.date,{date:r.date,n:0,irr:0,ideal:0,cut:0,ncut:0,sp:0,nsp:0});const d=days.get(r.date);
+    d.n++;d.irr+=r.g*0.25/1000;d.ideal+=r.ideal/4;d.cut+=r.cutKWh/1000;if(r.cutMW>0)d.ncut++;if(r.sp!=null){d.nsp++}});
+  D=[...days.values()];
+  const T=D.reduce((t,d)=>({irr:t.irr+d.irr,ideal:t.ideal+d.ideal,cut:t.cut+d.cut,ncut:t.ncut+d.ncut,nsp:t.nsp+d.nsp,n:t.n+d.n}),{irr:0,ideal:0,cut:0,ncut:0,nsp:0,n:0});
+  const k=[["Irradiation (kWh/m²)",fmt(T.irr,3)],["Ideal generation (MWh)",fmt(T.ideal)],["Curtailment (MWh)",fmt(T.cut),"cut"],["Curtailment (kWh)",fmt(T.cut*1000,0),"cut"],
+    ["Curtailed blocks",T.ncut+" of "+T.n],["Budget PR",fmt(pr*100)+" %"],["Specific yield (kWh/kWp)",fmt(T.ideal/dc,3)]];
+  $("kpis").innerHTML=k.map(x=>`<div class="kpi ${x[2]||""}"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("");
+  $("daily").innerHTML=`<tr><th>Date</th><th>Irradiation kWh/m²</th><th>Ideal MWh</th><th>Curtailment MWh</th><th>Curtailed blocks</th><th>Blocks with set point</th><th>Blocks</th></tr>`+
+    D.map(d=>`<tr><td>${d.date}</td><td>${fmt(d.irr,3)}</td><td>${fmt(d.ideal)}</td><td class="cutc">${fmt(d.cut)}</td><td>${d.ncut}</td><td>${d.nsp}</td><td>${d.n}</td></tr>`).join("")+
+    (D.length>1?`<tr class="tot"><td>Total</td><td>${fmt(T.irr,3)}</td><td>${fmt(T.ideal)}</td><td>${fmt(T.cut)}</td><td>${T.ncut}</td><td>${T.nsp}</td><td>${T.n}</td></tr>`:"");
+  $("blocks").innerHTML=`<tr><th>Date</th><th>Block</th><th>Time</th><th>Irradiance W/m²</th><th>Ideal power MW</th><th>Ideal energy MWh</th><th>Set point MW</th><th>Curtailment MW</th><th>Curtailment kWh</th></tr>`+
+    R.map(r=>`<tr><td>${r.date}</td><td>${r.b}</td><td>${tm(r.b)}</td><td>${fmt(r.g,1)}</td><td>${fmt(r.ideal,3)}${r.capped?" (cap)":""}</td><td>${fmt(r.ideal/4,3)}</td><td>${r.sp==null?"–":fmt(r.sp,3)}</td><td class="cutc">${r.cutMW?fmt(r.cutMW,3):"–"}</td><td class="cutc">${r.cutKWh?fmt(r.cutKWh,1):"–"}</td></tr>`).join("");
+  const sel=$("cday"),prev=sel.value,ds=D.map(d=>d.date);
+  sel.innerHTML=(ds.length>1?`<option value="*">All days</option>`:"")+ds.map(d=>`<option>${d}</option>`).join("");
+  sel.value=ds.includes(prev)||(prev==="*"&&ds.length>1)?prev:ds[0];$("cdaywrap").hidden=ds.length<2;
+  $("out").hidden=false;drawChart();
+  if(scroll)$("out").scrollIntoView({behavior:"smooth"});
+}
+
+/* ---------- chart ---------- */
+let chartP=null;
+function needChart(){if(window.Chart)return Promise.resolve();if(!chartP)chartP=new Promise((ok,no)=>{const s=document.createElement("script");s.src="vendor/chart.umd.min.js";s.onload=ok;s.onerror=()=>{chartP=null;no(new Error("chart"))};document.head.appendChild(s)});return chartP}
+async function drawChart(){
+  try{await needChart()}catch(e){return}
+  const day=$("cday").value,B=R.filter(r=>day==="*"||r.date===day),many=day==="*";
+  const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--mute").trim()||"#5d6b65",grid=css.getPropertyValue("--line").trim()||"#d8dfdb";
+  const data={labels:B.map(r=>many?r.date.slice(0,5)+" "+tm(r.b):tm(r.b)),datasets:[
+    {type:"line",label:"Ideal power (MW)",data:B.map(r=>+r.ideal.toFixed(3)),borderColor:"#16a34a",backgroundColor:"rgba(22,163,74,.12)",fill:true,borderWidth:2,pointRadius:0,tension:.2,yAxisID:"y",order:2},
+    {type:"line",label:"Set point (MW)",data:B.map(r=>r.sp),borderColor:"#2563eb",borderWidth:2,pointRadius:0,stepped:true,spanGaps:false,yAxisID:"y",order:1},
+    {type:"bar",label:"Curtailment (MW)",data:B.map(r=>r.cutMW?+r.cutMW.toFixed(3):null),backgroundColor:"rgba(180,50,31,.7)",barPercentage:1,categoryPercentage:.9,yAxisID:"y",order:3},
+    {type:"line",label:"Irradiance (W/m²)",data:B.map(r=>r.g),borderColor:"#f59e0b",borderDash:[4,4],borderWidth:1.5,pointRadius:0,yAxisID:"y2",order:0}]};
+  const opt={responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},
+    plugins:{legend:{labels:{color:ink,boxWidth:12}}},
+    scales:{x:{ticks:{color:ink,maxRotation:0,autoSkip:true,maxTicksLimit:many?10:12},grid:{display:false}},
+      y:{beginAtZero:true,ticks:{color:ink},grid:{color:grid},title:{display:true,text:"MW",color:ink}},
+      y2:{position:"right",beginAtZero:true,ticks:{color:ink},grid:{display:false},title:{display:true,text:"W/m²",color:ink}}}};
+  if(CH)CH.destroy();CH=new Chart($("chart"),{data,options:opt});
+}
+$("cday").onchange=drawChart;
+
+/* ---------- weather forecast from the Weather data tab ---------- */
+function wx(){try{return window.parent!==window&&parent.wxResults?parent.wxResults():null}catch(e){return null}}
+function fillWx(){
+  const w=wx(),L=w&&w.results||[];
+  $("wxm").innerHTML=L.length?L.map((r,i)=>`<option value="${i}">${r.name}</option>`).join(""):`<option value="">Weather data not loaded yet</option>`;
+  $("wxmsg").textContent=L.length?`Weather data loaded for ${w.label}.`:window.parent===window?"Open this page inside Weather & Forecasting to use the forecast.":"Open the Weather data tab, get the 96-block data, then come back.";
+}
+$("wxm").addEventListener("focus",fillWx);
+$("wxuse").onclick=()=>{
+  fillWx();const w=wx(),r=w&&w.results&&w.results[+$("wxm").value];
+  if(!r){return}
+  const lines=[];r.time.forEach((t,i)=>{const g=r.ghi[i];if(g==null)return;const d=t.slice(0,10).split("-").reverse().join("-");const h=+t.slice(11,13),m=+t.slice(14,16);lines.push(`${d}\t${h*4+Math.floor(m/15)+1}\t${(+g).toFixed(1)}\t`)});
+  if(!lines.length){$("wxmsg").textContent=`${r.name} has no solar radiation for these dates.`;return}
+  $("data").value=lines.join("\n");$("wxmsg").textContent=`${r.name}: ${lines.length} block(s) of solar radiation (GHI) put in below.`;run(true);
+};
+setInterval(()=>{if(document.visibilityState==="visible"&&$("wxm").options.length<=1&&!$("wxm").value)fillWx()},3000);
+
+/* ---------- template, upload ---------- */
+const dmy=d=>pad(d.getDate())+"-"+pad(d.getMonth()+1)+"-"+d.getFullYear();
+(function(){const t=new Date();$("tdate").value=t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate())})();
+function tplRows(){
+  const v=$("tdate").value,n=Math.min(31,Math.max(1,parseInt($("tdays").value,10)||1)),d0=v?new Date(v+"T00:00:00"):new Date();
+  const rows=[["Date","Block","Irradiance (W/m2)","SetPoint (MW)","Time"]];
+  for(let k=0;k<n;k++){const d=new Date(d0);d.setDate(d0.getDate()+k);for(let b=1;b<=96;b++)rows.push([dmy(d),b,"","",tm(b)+"-"+(b===96?"24:00":tm(b+1))])}
+  return rows;
+}
+function save(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+let xlsxP=null;
+function needXLSX(){if(window.XLSX)return Promise.resolve();if(!xlsxP)xlsxP=new Promise((ok,no)=>{const s=document.createElement("script");s.src="vendor/xlsx.full.min.js";s.onload=ok;s.onerror=()=>{xlsxP=null;no(new Error("The Excel reader could not be loaded. Use the CSV template instead."))};document.head.appendChild(s)});return xlsxP}
+$("tplC").onclick=()=>{const r=tplRows();save(new Blob(["﻿"+r.map(x=>x.join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"Solar_ideal_input_96_blocks.csv");$("tmsg").textContent=`Template downloaded: ${r.length-1} blocks.`};
+$("tplX").onclick=async()=>{try{await needXLSX();const r=tplRows(),ws=XLSX.utils.aoa_to_sheet(r);ws["!cols"]=[{wch:12},{wch:7},{wch:18},{wch:14},{wch:13}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Input");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["How to fill"],["1. Irradiance (W/m2): average irradiance in each 15-minute block (POA if your budget uses POA)."],["2. SetPoint (MW): the grid set point in force in that block. Leave empty where there was no restriction."],["3. Block 1 = 00:00-00:15 ... Block 96 = 23:45-24:00. For more days, add 96 rows per day."],["4. Save, then use \"Upload filled file\" in Solar ideal generation."]]),"Help");
+  XLSX.writeFile(wb,"Solar_ideal_input_96_blocks.xlsx");$("tmsg").textContent=`Template downloaded: ${r.length-1} blocks.`}catch(e){$("tmsg").textContent=e.message}};
+$("upl").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;
+  try{let rows;
+    if(/\.(csv|txt)$/i.test(f.name))rows=(await f.text()).replace(/^﻿/,"").split(/\r?\n/).map(l=>l.split(/\t|;|,/));
+    else{await needXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});const ws=wb.Sheets.Input||wb.Sheets[wb.SheetNames[0]];rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,dateNF:"dd-mm-yyyy",defval:""})}
+    const lines=rows.filter(r=>r.some(x=>String(x).trim()!=="")).map(r=>r.slice(0,4).map(x=>String(x).trim()).join("\t"));
+    const filled=lines.slice(1).filter(l=>{const c=l.split("\t");return c[2]!==""&&c[2]!=null}).length;
+    if(!filled){$("tmsg").textContent="No irradiance values were found in the file. Fill the template, then upload it again.";return}
+    $("data").value=lines.join("\n");$("tmsg").textContent=`${f.name}: ${filled} block(s) read.`;run(true);
+  }catch(e){$("tmsg").textContent="The file could not be read: "+e.message}};
+
+/* ---------- buttons ---------- */
+$("run").onclick=()=>run(true);
+$("clr").onclick=()=>{$("data").value="";$("out").hidden=true;$("msg").textContent=""};
+$("ex").onclick=()=>{
+  const d=dmy(new Date());let s="";
+  for(let b=1;b<=96;b++){const h=(b-1)/4+0.125;const g=h>6.5&&h<18.5?Math.max(0,950*Math.sin((h-6.5)/12*Math.PI)):0;const sp=b>=46&&b<=58?60:"";s+=`${d}\t${b}\t${g.toFixed(1)}\t${sp}\n`}
+  $("data").value=s;run(true);
+};
+function csv(rows,name){save(new Blob(["﻿"+rows.map(r=>r.map(v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),name);$("cmsg").textContent="Downloaded "+name}
+$("dlB").onclick=()=>csv([["Date","Block","Time","Irradiance W/m2","Ideal power MW","Ideal energy MWh","Set point MW","Curtailment MW","Curtailment kWh"]].concat(R.map(r=>[r.date,r.b,tm(r.b),r.g.toFixed(1),r.ideal.toFixed(3),(r.ideal/4).toFixed(3),r.sp==null?"":r.sp,r.cutMW.toFixed(3),r.cutKWh.toFixed(1)])),"solar-ideal-blockwise.csv");
+$("dlD").onclick=()=>csv([["Date","Irradiation kWh/m2","Ideal MWh","Curtailment MWh","Curtailed blocks","Blocks with set point","Blocks"]].concat(D.map(d=>[d.date,d.irr.toFixed(3),d.ideal.toFixed(3),d.cut.toFixed(3),d.ncut,d.nsp,d.n])),"solar-ideal-daily.csv");
+showPR();fillWx();
+</script>
+</body>
+</html>

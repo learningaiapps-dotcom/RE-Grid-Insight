@@ -72,7 +72,7 @@ function between(source, start, end) {
 }
 
 const sites = [
-  {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3], url:"https://re-grid-forecast.onrender.com"},
+  {id:"forecast", title:"Weather & Forecasting", tabs:[1,2,3,14], url:"https://re-grid-forecast.onrender.com"},
   {id:"maps", title:"Grid Map & RE Location", tabs:[7,8], url:"https://re-grid-maps.onrender.com"},
   {id:"bess", title:"BESS operations", tabs:[], url:"https://re-grid-bess-operations.onrender.com"},
   {id:"dsm", title:"DSM & Data Processing", tabs:[5,4,12,11,10,9,6,13], url:"https://re-grid-dsm.onrender.com",
@@ -101,7 +101,10 @@ const tools = {
   11: ["Plant analysis & RCA", "Pick a published plant and see why it paid DSM"],
   12: ["My plants", "Your saved plants: analyse all of them at once"],
   13: ["STU DSM calculation", "State-grid plants: UP, Rajasthan and Gujarat DSM rules"],
+  14: ["Solar ideal generation", "Ideal generation from irradiation, budget PR and curtailment"],
 };
+// tabs shown only to the Admin (signed in with the administrator account)
+const ADMIN_TABS = [14];
 const workflow = between(html, '<div id="steps"', '<div id="p1">');
 const forecast = between(html, '<div id="p1">', '<div id="p7"');
 const maps = between(html, '<div id="p7"', '<div id="p4"');
@@ -193,7 +196,7 @@ document.querySelectorAll(".site-groups button").forEach((b, i) => b.addEventLis
   if (site.id === "forecast") {
     panels = forecast;
     libraries = chart;
-    assets = ["vendor/chart.umd.min.js","weather.js","mobile.html","task-home.css"];
+    assets = ["vendor/chart.umd.min.js","vendor/xlsx.full.min.js","weather.js","mobile.html","task-home.css","solar-ideal.html"];
     scripts = '<script src="weather.js"></script>\n' + inline(prelude +
       between(html, '// ===== Forecast correction', '// ===== DSM calculator'));
   } else if (site.id === "maps") {
@@ -259,7 +262,7 @@ document.getElementById("t" + (siteTabs.includes(requestedTab) ? requestedTab : 
   const mobileLink = site.id === "forecast" ? '<a href="mobile.html">Mobile Lite</a>' : "";
   const siteTabsMarkup = site.tabs.map(id => {
     const [name, detail] = tools[id];
-    return `<button type="button" id="t${id}" aria-controls="p${id}" aria-pressed="false">
+    return `<button type="button" id="t${id}" aria-controls="p${id}" aria-pressed="false"${ADMIN_TABS.includes(id) ? ' class="admin-only"' : ''}>
       <strong>${escape(name)}</strong><span>${escape(detail)}</span>
     </button>`;
   }).join("");

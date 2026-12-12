@@ -14,6 +14,8 @@ async function publicAccess(){if(Date.now()-PA.at<30e3&&PA.v)return PA.v;
 async function serveSite(req,res,site,parts,admin){
   if(!parts.length){res.writeHead(302,{Location:'/'+site+'/'});return res.end()}
   const rel=decodeURIComponent(parts.join('/'));
+  // Admin-only pages
+  if(!admin&&/^solar-ideal\.html$/i.test(rel)){res.writeHead(403,{'Content-Type':'text/plain; charset=utf-8'});return res.end('This page is available to the Admin only.')}
   if(!admin&&/^data\/(history|market)\//.test(rel)&&/\.(gz|csv|xlsx?)$/i.test(rel)&&['document','iframe','frame','embed','object'].includes(req.headers['sec-fetch-dest'])){
     res.writeHead(403,{'Content-Type':'text/plain; charset=utf-8'});return res.end('Published data cannot be downloaded directly. Open it in the app; downloads of published data are one day at a time.')}
   const root=path.resolve(__dirname,'../dist',site),file=path.resolve(root,rel||'index.html');

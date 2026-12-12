@@ -29,6 +29,8 @@ italia_meteo_arpae_icon_2i:["12 hours","3 days","italia_meteo_arpae_icon_2i"],ge
 const COLORS=["#2563eb","#ea580c","#16a34a"];
 const $=id=>document.getElementById(id);
 let results=[],chart=null,label="",weatherLocation=null;
+// read-only view of the Weather data results, for the Solar ideal generation tab (same site, in a frame)
+window.wxResults=()=>({results,label});
 
 $("dt").value=new Date().toISOString().slice(0,10);
 $("models").innerHTML=MODELS.map((m,i)=>`<label><input type="checkbox" value="${i}" ${i<2?"checked":""}><span>${m[0]}<small>${m[2]} · updates every ${INFO[m[1]][0]}</small></span></label>`).join("");

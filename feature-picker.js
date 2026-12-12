@@ -1,7 +1,7 @@
 (() => {
   const site = document.body.dataset.site;
   const lite = document.body.hasAttribute('data-mobile-lite');
-  const tabs = [...document.querySelectorAll('.site-tools button[aria-controls]')];
+  const tabs = [...document.querySelectorAll('.site-tools button[aria-controls]')].filter(b => !b.classList.contains('admin-only'));
   const anchor = document.querySelector('.site-tools') || document.querySelector('main .card');
   if (!anchor) return;
   const key = 'regrid.features.' + site + (lite ? '.lite' : '');
