@@ -110,7 +110,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   </div>
   <div class="upd note" id="upd"></div>
   <div class="chartbox"><canvas id="chart"></canvas></div>
-  <div class="tools" style="margin-top:12px"><span class="note">Use this data in the forecast tabs:</span><select id="wxm" aria-label="Model to use"></select><button class="alt" id="wxs">Solar forecast tab</button><button class="alt" id="wxw">Wind forecast tab</button></div>
+  <div class="tools" style="margin-top:12px"><span class="note">Use this data in the forecast tabs:</span><select id="wxm" aria-label="Model to use"></select><button class="alt" id="wxs">Solar forecast tab</button><button class="alt" id="wxw">Wind forecast tab</button><button class="alt admin-only" id="wxi" title="Send this model's solar radiation to Solar ideal generation">Export to Solar ideal generation</button></div>
 </div>
 
 <div class="card hide" id="tbl">
@@ -1357,6 +1357,11 @@ function sendWx(kind){
   $("t"+n).click();
 }
 $("wxs").onclick=()=>sendWx("s");$("wxw").onclick=()=>sendWx("w");
+$("wxi").onclick=()=>{
+  const r=results.find(x=>x.name===$("wxm").value)||results[0];if(!r)return;
+  const fr=document.getElementById("idealf");document.getElementById("t14").click();
+  let n=0;const go=()=>{try{const w=fr.contentWindow;if(w&&w.useWxModel&&w.document.readyState==="complete"){w.useWxModel(r.name);return}}catch(e){}if(++n<60)setTimeout(go,250)};go();
+};
 function parseActual(text){
   const L=text.trim().split(/\r?\n/).map(l=>l.split(",").map(x=>x.trim()));
   const h=L.shift().map(x=>x.toLowerCase()),ix=n=>h.indexOf(n),mp=new Map();

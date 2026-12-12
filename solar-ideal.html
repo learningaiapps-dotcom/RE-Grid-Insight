@@ -267,6 +267,12 @@ $("wxuse").onclick=()=>{
   if(!lines.length){$("wxmsg").textContent=`${r.name} has no solar radiation for these dates.`;return}
   $("data").value=lines.join("\n");$("wxmsg").textContent=`${r.name}: ${lines.length} block(s) of solar radiation (GHI) put in below.`;run(true);
 };
+window.useWxModel=name=>{
+  fillWx();const w=wx(),L=w&&w.results||[],i=L.findIndex(r=>r.name===name);if(i<0)return;
+  $("wxm").value=String(i);$("wxbox").open=true;$("wxuse").click();
+  $("wxmsg").textContent=`Exported from the Weather data tab: ${$("wxmsg").textContent} Enter your plant details above if not done yet; the ideal generation is shown below.`;
+  setTimeout(()=>{const k=document.querySelector(".kpis,#kpi,#res")||$("wxbox");k.scrollIntoView({behavior:"smooth",block:"start"})},300);
+};
 setInterval(()=>{if(document.visibilityState==="visible"&&$("wxm").options.length<=1&&!$("wxm").value)fillWx()},3000);
 
 
