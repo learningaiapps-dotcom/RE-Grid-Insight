@@ -803,6 +803,11 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <label class="f" style="flex:0 1 300px">Upload filled TRAS down file<input id="pc_ofile" type="file" accept=".xlsx,.xls,.csv"></label>
     <button type="button" class="alt hide" id="pc_oclr">Clear TRAS down</button></div>
   <p class="note" id="pc_omsg" role="status" style="margin:6px 0 0"></p>
+  <details id="pc_tbox" open style="margin:12px 0 0;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><summary><b>Common TRAS down, numbered</b> <span class="note">(when a TRAS down happens it applies to all NR, WR and SR plants; only the time is kept, not the quantity)</span></summary>
+    <div class="tools" style="margin-top:8px;align-items:flex-end"><label class="f" style="flex:0 1 140px">Year<select id="pc_tyr"></select></label><label class="f" style="flex:0 1 160px">Month<select id="pc_tmo"><option value="">All months</option></select></label><button type="button" class="alt" id="pc_tcsv">Download list (CSV)</button><span class="note" id="pc_tsum"></span></div>
+    <div class="tablewrap" style="max-height:380px;overflow:auto;margin-top:8px"><table id="pc_ttab"></table></div>
+    <p class="note" style="margin:6px 0 0">The same numbers (for example T26-012) are shown in Plant analysis &amp; RCA and QCA comparison: a light purple band on the graphs over the TRAS down blocks or days, and a purple tag next to the date in the day-wise penalty tables.</p>
+  </details>
   <p style="margin:14px 0 4px"><b>Frequency, bay-wise and block-wise</b> <span class="note">Where a plant has several bays, the average is used. The template is filled with the plants chosen in Compare plants.</span></p>
   <div class="tools admin-only"><label class="note">First day <input id="pc_fdate" type="date"></label><label class="note">Days <input id="pc_fdays" type="number" min="1" max="31" value="1" style="width:64px"></label>
     <button type="button" class="alt" id="pc_ftpl">Download frequency template (Excel)</button>
@@ -898,7 +903,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
     <p class="note" style="margin:8px 0 0">Plants you add are saved in this browser only. Only the Admin can add data to the shared library for every user.</p>
   </details>
 </div>
-<details id="pa_penbox" class="card hide" open><summary><b>Day-wise penalty</b> <span class="note">(DSM penalty + revenue loss by band, ₹ crore and %)</span></summary><div id="pa_penkpi" class="kpis" style="margin-top:10px"></div><div id="pa_pen"></div></details>
+<details id="pa_penbox" class="card hide" open><summary><b>Day-wise penalty</b> <span class="note">(DSM penalty + revenue loss by band, ₹ crore and %; a purple tag next to a date is the TRAS down number)</span></summary><div id="pa_penkpi" class="kpis" style="margin-top:10px"></div><div id="pa_pen"></div></details>
 <details id="pa_bandbox" class="card hide" open><summary><b>Blocks by deviation band</b> <span class="note">(choose a band to see its blocks)</span></summary>
   <div class="tools" style="margin-top:10px;align-items:flex-end">
     <label class="f" style="flex:0 1 280px">DSM method<select id="pa_brule"><option value="cerc2024">CERC DSM 2024</option><option value="legacy15">Temporary Band</option><option value="cerc2024x">CERC DSM 2024 with X factor</option></select></label>
@@ -1312,6 +1317,38 @@ document.addEventListener("scroll",()=>tbx.style.display="none",true);
 
 const CH={};
 function mk(k,id,cfg){if(CH[k])CH[k].destroy();CH[k]=new Chart($(id),cfg)}
+// ===== Common TRAS down periods (numbered), marked on charts =====
+function trasNos(date){const m=String(date||"").match(/^(\d{4})-(\d\d)-(\d\d)/);if(!m||!window.TRASBASE)return [];const a=Date.UTC(+m[1],+m[2]-1,+m[3])/6e4,b=a+1440;return TRASBASE.filter(x=>x.from<b&&x.to>a).map(x=>x.no)}
+function trasTag(date){const n=trasNos(date);return n.length?` <span title="TRAS down ${n.join(", ")} (common for all NR/WR/SR plants)" style="display:inline-block;margin-left:4px;padding:0 5px;border-radius:5px;background:#ede9fe;color:#6d28d9;font-size:11px;font-weight:600;white-space:nowrap">${n.length>2?n[0]+" +"+(n.length-1):n.join(", ")}</span>`:""}
+function trasOn(k,o){const c=CH[k];if(!c)return;c.$trasOpt=o;c.update("none")}
+window.TRASBASE=window.TRASBASE||[];
+window.TRASREADY=window.TRASREADY||fetch("data/history/tras-base.json",{cache:"no-cache"}).then(r=>r.ok?r.json():[]).then(L=>{TRASBASE=L.filter(o=>o.no).sort((a,b)=>a.from-b.from);for(const c of Object.values(Chart.instances||{}))try{c.update("none")}catch(e){}return TRASBASE}).catch(()=>[]);
+(function(){if(typeof Chart==="undefined"||window.TRASPLUG)return;window.TRASPLUG=1;
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  const iso=s=>{s=String(s||"").trim();let m=s.match(/^(\d{4})-(\d\d)-(\d\d)/);if(m)return m[1]+"-"+m[2]+"-"+m[3];
+    m=s.match(/^(\d{1,2})[-\/. ](\d{1,2}|[A-Za-z]{3})[a-z]*[-\/. ](\d{4})/);if(!m)return null;const mo=isNaN(m[2])?MON[m[2].toLowerCase()]:+m[2];return mo?m[3]+"-"+String(mo).padStart(2,"0")+"-"+m[1].padStart(2,"0"):null};
+  const dayMin=d=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/6e4;
+  // TRAS numbers for each x label: date labels (one per day) or "HH:MM" block labels of one date
+  function marks(ch){const o=ch.$trasOpt||(ch.options.plugins&&ch.options.plugins.tras);if(!o||!TRASBASE.length)return null;const L=ch.data.labels||[];
+    return L.map(l=>{let a,b;
+      if(o.date){const d=iso(o.date),t=String(l).match(/(\d\d):(\d\d)/);if(!d||!t)return null;a=dayMin(d)+(+t[1])*60+(+t[2]);b=a+15}
+      else{const d=iso(l);if(!d)return null;a=dayMin(d);b=a+1440}
+      const hit=TRASBASE.filter(x=>x.from<b&&x.to>a);return hit.length?hit.map(x=>x.no):null})}
+  Chart.register({id:"tras",
+    beforeDatasetsDraw(ch){const M=marks(ch);ch.$tras=M;if(!M||!M.some(Boolean))return;const x=ch.scales.x,a=ch.chartArea,c=ch.ctx,n=M.length;if(!x)return;
+      const w=n>1?Math.abs(x.getPixelForValue(1)-x.getPixelForValue(0)):a.right-a.left;
+      c.save();c.fillStyle="rgba(124,58,237,.12)";M.forEach((m,i)=>{if(!m)return;const p=x.getPixelForValue(i);c.fillRect(p-w/2,a.top,w,a.bottom-a.top)});c.restore()},
+    afterDraw(ch){const M=ch.$tras;if(!M||!M.some(Boolean))return;const x=ch.scales.x,a=ch.chartArea,c=ch.ctx;
+      c.save();c.fillStyle="#6d28d9";c.font="600 10px system-ui,sans-serif";c.textAlign="center";let last=-1e9,prev=null;
+      M.forEach((m,i)=>{if(!m)return;const t=m.length>1?m[0]+"+"+(m.length-1):m[0];if(t===prev&&i>0&&M[i-1]){return}prev=t;const p=x.getPixelForValue(i);if(p-last<46)return;last=p;c.fillText(t,p,a.top+10)});
+      c.restore()},
+    afterEvent(){}
+  });
+  // tooltip line: "TRAS down T26-012"
+  const tt=Chart.defaults.plugins.tooltip.callbacks,old=tt.afterBody;
+  tt.afterBody=function(items){const r=old?old.apply(this,arguments):"";const ch=this.chart,M=ch&&ch.$tras,i=items&&items[0]&&items[0].dataIndex;
+    return M&&M[i]?[].concat(r||[],"TRAS down "+M[i].join(", ")):r};
+})();
 function diffChart(k,id,lab,act,f1,f2,n1,n2){
   const d=(f)=>act.map((a,i)=>isNaN(a)||isNaN(f[i])?null:+(a-f[i]).toFixed(2));
   mk(k,id,{type:"bar",data:{labels:lab,datasets:[{label:"Actual − "+n1,data:d(f1),backgroundColor:COLORS[0]},{label:"Actual − "+n2,data:d(f2),backgroundColor:COLORS[1]}]},
@@ -1693,7 +1730,7 @@ function dPenalty(tid="dpen"){
   tot.ut=tot.u.reduce((a,x)=>a+x,0);tot.ot=tot.o.reduce((a,x)=>a+x,0);tot.t=tot.ut+tot.ot;
   PEN={bn,uj,oj,rows,tot,spv:dCur.meta.spv,from:dCur.meta.from,to:dCur.meta.to};
   const cr=x=>(x/1e7).toFixed(3),pc=(x,t)=>t>0?(x/t*100).toFixed(2)+"%":"0.00%";
-  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td style="text-align:left">${r.date}</td>${uj.map(j=>`<td>${cr(r.u[j])}</td>`).join("")}<td><b>${cr(r.ut)}</b></td>${oj.map(j=>`<td>${cr(r.o[j])}</td>`).join("")}<td><b>${cr(r.ot)}</b></td><td><b>${cr(r.t)}</b></td>
+  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td style="text-align:left">${r.date}${isT?"":trasTag(r.date)}</td>${uj.map(j=>`<td>${cr(r.u[j])}</td>`).join("")}<td><b>${cr(r.ut)}</b></td>${oj.map(j=>`<td>${cr(r.o[j])}</td>`).join("")}<td><b>${cr(r.ot)}</b></td><td><b>${cr(r.t)}</b></td>
     <td class="pen-gap"></td>${uj.map(j=>`<td>${pc(r.u[j],r.t)}</td>`).join("")}${oj.map(j=>`<td>${pc(r.o[j],r.t)}</td>`).join("")}<td>${isT?"100.00%":pc(r.t,tot.t)}</td></tr>`;
   $(tid).innerHTML=`<div class="tools" style="margin:8px 0"><button type="button" class="alt" id="${tid}_xl">Download Excel</button></div>
   <div class="scroll" style="max-height:none"><table><thead>
@@ -1887,7 +1924,7 @@ function dRenderPeriods(){
   $("dperiod").classList.toggle("hide",dCur.days.length<2);
   if(dCur.days.length<2)return;
   $("dptitle").textContent=GRP[mode]+" – payable (orange) and receivable (green), split by deviation band";
-  bandChart("dp","dcp",rows.map(r=>r.label),rows.map(r=>({pb:r.bp,rb:r.br})),dCur.meta.cfg,"₹ per period",rows.map(r=>+r.settle.toFixed(2)));
+  bandChart("dp","dcp",rows.map(r=>r.label),rows.map(r=>({pb:r.bp,rb:r.br})),dCur.meta.cfg,"₹ per period",rows.map(r=>+r.settle.toFixed(2)));if(mode==="day")trasOn("dp",{});
   $("dptab").innerHTML=dPTable(rows,false);
 }
 /* days chosen in "One day in detail": each one is shown with its own charts and table, one after another */
@@ -1905,7 +1942,7 @@ $("ddall").onclick=()=>{if(!dCur)return;DSEL=new Set(dCur.days.slice(0,DMAX).map
 $("ddnone").onclick=()=>{if(!dCur)return;DSEL=new Set([dCur.days[0].date]);dPick();dRenderDay(true)};
 function dLineCfg(d){
   return {type:"line",data:{labels:d.blocks.map(b=>hhmm(b.b)),datasets:[{label:"Schedule (MW)",data:d.blocks.map(b=>b.s),borderColor:COLORS[0],backgroundColor:COLORS[0],borderWidth:2,pointRadius:0},{label:"Actual (MW)",data:d.blocks.map(b=>b.a),borderColor:COLORS[2],backgroundColor:COLORS[2],borderWidth:2,pointRadius:0}]},
-    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},scales:{y:{title:{display:true,text:"MW"},beginAtZero:true},x:{ticks:{maxTicksLimit:13}}}}};
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{tras:{date:d.date}},scales:{y:{title:{display:true,text:"MW"},beginAtZero:true},x:{ticks:{maxTicksLimit:13}}}}};
 }
 function dRenderDay(fromPicker){
   if(!dCur)return;
@@ -1917,7 +1954,7 @@ function dRenderDay(fromPicker){
   $("ddh1").textContent=list.length>1?d.date:"";
   $("ddkpi").innerHTML=dKpi(d.sum);
   mk("d1","dc1",dLineCfg(d));
-  bandChart("d2","dc2",d.blocks.map(b=>hhmm(b.b)),d.blocks,m.cfg,"₹ per block");
+  bandChart("d2","dc2",d.blocks.map(b=>hhmm(b.b)),d.blocks,m.cfg,"₹ per block");trasOn("d2",{date:d.date});
   $("dtab").innerHTML=dTable(d.blocks,m.cfg);
   dPubDay(d);
   // the other chosen days
@@ -1928,7 +1965,7 @@ function dRenderDay(fromPicker){
   list.slice(1).forEach((x,i)=>{
     $("ddk_"+i).innerHTML=dKpi(x.sum);
     mk("dx1_"+i,"ddc1_"+i,dLineCfg(x));
-    bandChart("dx2_"+i,"ddc2_"+i,x.blocks.map(b=>hhmm(b.b)),x.blocks,m.cfg,"₹ per block");
+    bandChart("dx2_"+i,"ddc2_"+i,x.blocks.map(b=>hhmm(b.b)),x.blocks,m.cfg,"₹ per block");trasOn("dx2_"+i,{date:x.date});
     const det=$("ddt_"+i).parentNode;det.addEventListener("toggle",()=>{if(det.open&&!$("ddt_"+i).innerHTML)$("ddt_"+i).innerHTML=dTable(x.blocks,m.cfg)},{once:false});
   });
 }
@@ -4032,7 +4069,7 @@ function anRender(force){
   const lab=A.hours.map((_,h)=>String(h).padStart(2,"0")+":00");
   mk("an_h1","an_ch1",{type:"bar",data:{labels:lab,datasets:[{label:"Under-injection beyond limit (% of active blocks)",data:A.hours.map(H=>H.n?+pct(H.ui,H.n).toFixed(1):0),backgroundColor:COLORS[1],stack:"a"},{label:"Over-injection beyond limit (% of active blocks)",data:A.hours.map(H=>H.n?+pct(H.oi,H.n).toFixed(1):0),backgroundColor:COLORS[2],stack:"a"}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{stacked:true},y:{stacked:true,title:{display:true,text:"% of active blocks"}}}}});
   mk("an_h2","an_ch2",{type:"bar",data:{labels:lab,datasets:[{label:"Average deviation, actual − schedule (MW)",data:A.hours.map(H=>H.n?+(H.sd/H.n).toFixed(2):0),backgroundColor:A.hours.map(H=>H.n&&H.sd<0?COLORS[1]:COLORS[2])}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{title:{display:true,text:"MW (below 0 = short)"}}}}});
-  mk("an_d1","an_cd",{type:"bar",data:{labels:A.daily.map(d=>d.date),datasets:[{label:"Total charge (₹)",data:A.daily.map(d=>+d.pay.toFixed(2)),backgroundColor:COLORS[1],yAxisID:"y"},{type:"line",label:"Average miss (% of capacity)",data:A.daily.map(d=>d.A>0?+(d.abs/d.A*100).toFixed(2):0),borderColor:COLORS[0],backgroundColor:COLORS[0],borderWidth:2,pointRadius:A.daily.length>60?0:3,yAxisID:"y2"}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{title:{display:true,text:"₹ per day"},beginAtZero:true},y2:{position:"right",grid:{drawOnChartArea:false},title:{display:true,text:"% of capacity"},beginAtZero:true},x:{ticks:{maxTicksLimit:14}}}}});
+  mk("an_d1","an_cd",{type:"bar",data:{labels:A.daily.map(d=>d.date),datasets:[{label:"Total charge (₹)",data:A.daily.map(d=>+d.pay.toFixed(2)),backgroundColor:COLORS[1],yAxisID:"y"},{type:"line",label:"Average miss (% of capacity)",data:A.daily.map(d=>d.A>0?+(d.abs/d.A*100).toFixed(2):0),borderColor:COLORS[0],backgroundColor:COLORS[0],borderWidth:2,pointRadius:A.daily.length>60?0:3,yAxisID:"y2"}]},options:{responsive:true,maintainAspectRatio:false,plugins:{tras:{}},scales:{y:{title:{display:true,text:"₹ per day"},beginAtZero:true},y2:{position:"right",grid:{drawOnChartArea:false},title:{display:true,text:"% of capacity"},beginAtZero:true},x:{ticks:{maxTicksLimit:14}}}}});
   g("an_leg").innerHTML=legend(A);drawHeat(A);g("an_hmi").textContent="Move the mouse over the map.";
   // tables
   const ep=A.eps.slice().sort((a,b)=>b.money-a.money).slice(0,15);
@@ -4600,7 +4637,7 @@ const crr=x=>(x/1e7).toFixed(3),pcc=(x,t)=>t>0?(x/t*100).toFixed(2)+"%":"0.00%";
 function penDayTable(L,o){
   const {bn,uj,oj}=penCols(L),rows=o.penDays.map(d=>{const ut=d.u.reduce((a,x)=>a+x,0),ot=d.o.reduce((a,x)=>a+x,0);return {date:d.date,u:d.u,o:d.o,ut,ot,t:ut+ot}});
   const tot={date:"Total",u:o.penU,o:o.penO,ut:o.penU.reduce((a,x)=>a+x,0),ot:o.penO.reduce((a,x)=>a+x,0)};tot.t=tot.ut+tot.ot;
-  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td class="qc-l">${r.date}</td>${uj.map(j=>`<td>${crr(r.u[j])}</td>`).join("")}<td><b>${crr(r.ut)}</b></td>${oj.map(j=>`<td>${crr(r.o[j])}</td>`).join("")}<td><b>${crr(r.ot)}</b></td><td><b>${crr(r.t)}</b></td><td style="border:0;width:12px"></td>${uj.map(j=>`<td>${pcc(r.u[j],r.t)}</td>`).join("")}${oj.map(j=>`<td>${pcc(r.o[j],r.t)}</td>`).join("")}<td>${isT?"100.00%":pcc(r.t,tot.t)}</td></tr>`;
+  const line=(r,isT)=>`<tr${isT?' style="font-weight:700;background:var(--bg)"':""}><td class="qc-l">${r.date}${isT?"":trasTag(r.date)}</td>${uj.map(j=>`<td>${crr(r.u[j])}</td>`).join("")}<td><b>${crr(r.ut)}</b></td>${oj.map(j=>`<td>${crr(r.o[j])}</td>`).join("")}<td><b>${crr(r.ot)}</b></td><td><b>${crr(r.t)}</b></td><td style="border:0;width:12px"></td>${uj.map(j=>`<td>${pcc(r.u[j],r.t)}</td>`).join("")}${oj.map(j=>`<td>${pcc(r.o[j],r.t)}</td>`).join("")}<td>${isT?"100.00%":pcc(r.t,tot.t)}</td></tr>`;
   return {rows,tot,html:`<div class="scroll" style="max-height:none"><table><thead><tr><th rowspan="2" class="qc-l">Date</th><th colspan="${uj.length+oj.length+3}" style="text-align:center">In ₹ crore</th><th rowspan="2" style="border:0;background:transparent"></th><th colspan="${uj.length+oj.length+1}" style="text-align:center">In % (share of the day's penalty)</th></tr>
     <tr>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}<th>UI total</th>${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>OI total</th><th>Total UI + OI</th>${uj.map(j=>`<th>UI ${bn[j]}</th>`).join("")}${oj.map(j=>`<th>OI ${bn[j]}</th>`).join("")}<th>Day-wise share</th></tr></thead>
     <tbody>${rows.map(r=>line(r,false)).join("")}${line(tot,true)}</tbody></table></div>`};
@@ -4744,6 +4781,24 @@ drawList();
 })();
 </script>
 <script id="kd-plantcmp">
+// ===== Common TRAS down list (TRAS down & frequency tab) =====
+(function(){const g=id=>document.getElementById(id);if(!g("pc_ttab"))return;
+  const MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const f=m=>{const d=new Date(m*6e4);return {d:String(d.getUTCDate()).padStart(2,"0")+"-"+MN[d.getUTCMonth()]+"-"+d.getUTCFullYear(),t:String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0"),y:d.getUTCFullYear(),mo:d.getUTCMonth()}};
+  let rows=[];
+  const view=()=>{const y=+g("pc_tyr").value,mo=g("pc_tmo").value;return rows.filter(r=>r.a.y===y&&(mo===""||r.a.mo===+mo))};
+  function draw(){const v=view(),blk=v.reduce((a,r)=>a+r.n,0),days=new Set(v.map(r=>r.a.d)).size;
+    g("pc_tsum").textContent=v.length?`${v.length} TRAS down period(s) on ${days} day(s), ${blk} block(s) of 15 min.`:"No TRAS down for this choice.";
+    g("pc_ttab").innerHTML=`<thead><tr><th>TRAS no.</th><th>Date</th><th>From</th><th>To</th><th>Blocks (15 min)</th><th>Hours</th></tr></thead><tbody>`+
+      v.map(r=>`<tr><td><b>${r.o.no}</b></td><td>${r.a.d}</td><td>${r.a.t}</td><td>${r.b.t==="00:00"&&r.b.d!==r.a.d?"24:00":r.b.t}</td><td>${r.n}</td><td>${(r.n/4).toFixed(2)}</td></tr>`).join("")+"</tbody>"}
+  TRASREADY.then(L=>{rows=L.map(o=>({o,a:f(o.from),b:f(o.to),n:Math.round((o.to-o.from)/15)}));
+    const ys=[...new Set(rows.map(r=>r.a.y))].sort((a,b)=>b-a);
+    g("pc_tyr").innerHTML=ys.length?ys.map(y=>`<option>${y}</option>`).join(""):"<option>–</option>";
+    const fm=()=>{const y=+g("pc_tyr").value,m=[...new Set(rows.filter(r=>r.a.y===y).map(r=>r.a.mo))].sort((a,b)=>a-b);g("pc_tmo").innerHTML='<option value="">All months</option>'+m.map(i=>`<option value="${i}">${MN[i]}</option>`).join("")};
+    g("pc_tyr").onchange=()=>{fm();draw()};g("pc_tmo").onchange=draw;fm();draw()});
+  g("pc_tcsv").onclick=()=>{const v=view();if(!v.length)return;const t=[["TRAS no","Date","From","To","Blocks","Hours"],...v.map(r=>[r.o.no,r.a.d,r.a.t,r.b.t,r.n,(r.n/4).toFixed(2)])].map(x=>x.join(",")).join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="TRAS_down_"+g("pc_tyr").value+".csv";a.click()};
+})();
 // ===== Plant performance comparison (tab 10): several plants and/or DSM methods, with TRAS down and bay-wise frequency =====
 (function(){
   const g=id=>document.getElementById(id);
@@ -5195,9 +5250,9 @@ drawList();
       </tbody></table></div></div>`:""}`;
     if(typeof Chart==="undefined")return;
     const ds=(f,extra={})=>res.map(s=>({label:label(s),data:f(s),borderColor:PAL[s.i%PAL.length],backgroundColor:PAL[s.i%PAL.length],borderWidth:2,pointRadius:0,tension:.15,...extra}));
-    const opt=(title,y,more={})=>({responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{title:{display:true,text:title}},scales:{y:{title:{display:true,text:y}},...more}});
+    const opt=(title,y,more={},pl={})=>({responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{title:{display:true,text:title},...pl},scales:{y:{title:{display:true,text:y}},...more}});
     const dates=[...new Set(res.flatMap(s=>s.T.daily.map(d=>d.date)))].sort();
-    const dayChart=ex=>new Chart(g(P+"_cd"),{type:"line",data:{labels:dates,datasets:ds(s=>{const m=new Map(s.T.daily.map(d=>[d.date,d]));return dates.map(dt=>{const d=m.get(dt);return d&&s.T.avc>0?+((ex?d.netEx:d.net)/s.T.avc).toFixed(2):null})},{spanGaps:false})},options:opt(`Net DSM per MW per day${ex?" (without TRAS down blocks)":""} (₹, positive = plant pays)`,"₹ per MW",{x:{ticks:{maxTicksLimit:14}}})});
+    const dayChart=ex=>new Chart(g(P+"_cd"),{type:"line",data:{labels:dates,datasets:ds(s=>{const m=new Map(s.T.daily.map(d=>[d.date,d]));return dates.map(dt=>{const d=m.get(dt);return d&&s.T.avc>0?+((ex?d.netEx:d.net)/s.T.avc).toFixed(2):null})},{spanGaps:false})},options:opt(`Net DSM per MW per day${ex?" (without TRAS down blocks)":""} (₹, positive = plant pays)`,"₹ per MW",{x:{ticks:{maxTicksLimit:14}}},{tras:{}})});
     let dc=dayChart(false);CH(P).push(dc);
     if(g(P+"_ex"))g(P+"_ex").onchange=e=>{dc.destroy();{const L=CH(P),k=L.indexOf(dc);if(k>=0)L.splice(k,1)}dc=dayChart(e.target.checked);CH(P).push(dc)};
     const hrs=Array.from({length:24},(_,h)=>String(h).padStart(2,"0")+":00");
