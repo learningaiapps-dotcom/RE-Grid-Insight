@@ -3,6 +3,7 @@
 // into the shared library (bucket "history", market/iex_dam.csv.gz and market/iex_rtm.csv.gz),
 // exactly like the Admin's manual upload: a date imported again replaces that date's prices.
 // Called every day at 06:00 IST by pg_cron. Body (optional): {"dates":["YYYY-MM-DD"], "markets":["dam","rtm"]}
+// Dates may go back to 1 April 2022 (62 per call). {"audit":true} lists stored days without 96 blocks.
 // Without dates it imports yesterday (IST), plus any of the 3 days before it that are still missing.
 
 const BASE = Deno.env.get("SUPABASE_URL")!;
@@ -105,17 +106,32 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch (_) { /* no body */ }
   const markets = (Array.isArray(body.markets) ? body.markets : ["dam", "rtm"]).filter((m: string) => PAGES[m]);
   const today = todayIST(), yesterday = addDay(today, -1);
-  // only recent days may be (re)imported through this function
-  const asked = Array.isArray(body.dates) ? body.dates.filter((d: string) => isDay(d) && d <= today && d >= addDay(today, -31)).slice(0, 31) : null;
+  // IEX publishes 15-minute blocks from 1 April 2022; at most 62 days per call
+  const asked = Array.isArray(body.dates) ? body.dates.filter((d: string) => isDay(d) && d <= today && d >= "2022-04-01").slice(0, 62) : null;
   const report: Record<string, unknown> = {};
+  // audit: list the stored days that do not have exactly 96 blocks
+  if (body.audit) {
+    for (const m of markets) {
+      const old = await getFile(`market/iex_${m}.csv.gz`);
+      const n = new Map<string, number>();
+      if (old) for (const l of (await gunzip(old)).split(/\r?\n/).slice(1)) if (l.trim()) { const d = l.split(",")[0]; n.set(d, (n.get(d) || 0) + 1); }
+      report[m] = { days: n.size, notNinetySix: [...n].filter(([, c]) => c !== 96).map(([d, c]) => d + ":" + c) };
+    }
+    return new Response(JSON.stringify(report), { headers: { "Content-Type": "application/json" } });
+  }
   for (const m of markets) {
     let days: string[];
     if (asked) days = asked;
     else { const have = await haveDates(m); days = [addDay(yesterday, -3), addDay(yesterday, -2), addDay(yesterday, -1)].filter((d) => !have.has(d)).concat([yesterday]); }
     const rows: string[][] = [], res: Record<string, string> = {};
-    for (const d of days) {
-      try { rows.push(...await fetchIex(m, d)); res[d] = "ok"; } catch (e) { res[d] = "skipped: " + (e as Error).message; }
-    }
+    // up to 6 downloads at a time
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(6, days.length) }, async () => {
+      while (next < days.length) {
+        const d = days[next++];
+        try { rows.push(...await fetchIex(m, d)); res[d] = "ok"; } catch (e) { res[d] = "skipped: " + (e as Error).message; }
+      }
+    }));
     let saved: unknown = null;
     if (rows.length) { try { saved = await save(m, rows); } catch (e) { saved = "save failed: " + (e as Error).message; } }
     report[m] = { days: res, saved };

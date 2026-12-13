@@ -21,7 +21,7 @@ revoke all on function public.regrid_iex_token_ok(text) from public, anon, authe
 grant execute on function public.regrid_iex_token_ok(text) to service_role;
 
 -- start an import: select public.regrid_run_iex_import('{}');  or  ('{"dates":["2026-12-12"],"markets":["dam","rtm"]}')
--- (only dates within the last 31 days are accepted)
+-- (dates back to 2022-04-01, at most 62 per call;  {"audit":true} lists stored days without exactly 96 blocks)
 -- create or replace function public.regrid_run_iex_import(body jsonb default '{}') ... (see the Supabase project)
 
 -- every day at 06:00 IST (00:30 UTC): yesterday, plus any of the 3 days before it still missing
