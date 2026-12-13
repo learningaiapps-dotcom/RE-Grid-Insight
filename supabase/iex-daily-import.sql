@@ -1,4 +1,4 @@
--- Daily IEX DAM + RTM price import (already applied to the Supabase project "RE Grid Insight").
+-- Daily IEX DAM + GDAM + RTM price import (already applied to the Supabase project "RE Grid Insight").
 -- The Edge Function supabase/functions/iex-daily-import downloads the IEX Market Snapshot pages and saves
 -- the prices into bucket "history" (market/iex_dam.csv.gz, market/iex_rtm.csv.gz, market/index.json),
 -- the same files the Admin's manual upload writes.

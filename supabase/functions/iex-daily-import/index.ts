@@ -1,8 +1,8 @@
 // Daily IEX price import for RE-Grid-Insight.
-// Downloads the IEX Market Snapshot page (15-minute blocks) for DAM and RTM and saves the prices
-// into the shared library (bucket "history", market/iex_dam.csv.gz and market/iex_rtm.csv.gz),
+// Downloads the IEX Market Snapshot page (15-minute blocks) for DAM, GDAM and RTM and saves the prices
+// into the shared library (bucket "history", market/iex_dam.csv.gz, iex_gdam.csv.gz, iex_rtm.csv.gz),
 // exactly like the Admin's manual upload: a date imported again replaces that date's prices.
-// Called every day at 06:00 IST by pg_cron. Body (optional): {"dates":["YYYY-MM-DD"], "markets":["dam","rtm"]}
+// Called every day at 06:00 IST by pg_cron. Body (optional): {"dates":["YYYY-MM-DD"], "markets":["dam","gdam","rtm"]}
 // Dates may go back to 1 April 2022 (62 per call). {"audit":true} lists stored days without 96 blocks.
 // Without dates it imports yesterday (IST), plus any of the 3 days before it that are still missing.
 
@@ -41,9 +41,10 @@ async function fetchIex(market: string, day: string): Promise<string[][]> {
     const [hh, mm] = cells[ti].split(":").map((x) => parseInt(x));
     const block = hh * 4 + Math.round(mm / 15) + 1;
     // after the time block: Purchase Bid, Sell Bid, MCV, Final Scheduled Volume, MCP
+    // (GDAM: Purchase Bid, then Sell Bid, MCV and Final Scheduled Volume each as Total/Hydro/Wind/Other RE/DRE, then MCP)
     const nums = cells.slice(ti + 1).map((c) => parseFloat(c.replace(/,/g, "")));
     if (nums.length < 5 || !nums.every(Number.isFinite)) continue;
-    const price = nums[nums.length - 1], mcv = nums[2];
+    const price = nums[nums.length - 1], mcv = nums.length >= 17 ? nums[6] : nums[2];
     if (block < 1 || block > 96 || price < 0 || price > 100000) continue;
     out.set(block, [day, String(block), String(+price.toFixed(2)), String(+mcv.toFixed(2))]);
   }
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
   if (!chk || !chk.ok || (await chk.json()) !== true) return new Response("Not allowed.", { status: 403 });
   let body: any = {};
   try { body = await req.json(); } catch (_) { /* no body */ }
-  const markets = (Array.isArray(body.markets) ? body.markets : ["dam", "rtm"]).filter((m: string) => PAGES[m]);
+  const markets = (Array.isArray(body.markets) ? body.markets : ["dam", "gdam", "rtm"]).filter((m: string) => PAGES[m]);
   const today = todayIST(), yesterday = addDay(today, -1);
   // IEX publishes 15-minute blocks from 1 April 2022; at most 62 days per call
   const asked = Array.isArray(body.dates) ? body.dates.filter((d: string) => isDay(d) && d <= today && d >= "2022-04-01").slice(0, 62) : null;
