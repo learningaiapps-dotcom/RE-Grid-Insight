@@ -12,6 +12,9 @@ const root = path.resolve(__dirname, "..");
 const lib = path.join(root, "data", "history");
 const indexFile = path.join(lib, "index.json");
 const REGIONS = ["NRPC", "WRPC", "SRPC"];
+// Non-RE (conventional / state / industrial) WRPC entities the owner does not want in the database. Matched on the whole name, ignoring case, spaces and punctuation.
+const NON_RE_WRPC = new Set(["AMNSIL_WR State", "APL_Raigarh TPP", "APL_Raipur TPP", "BALCO", "BALCO_LOAD_WR_State", "BARC", "CSEB_State", "DBPL", "DGEN", "DHARIWAL", "DNH&DD_State", "GMR WARORA", "GOA_State", "GSECL_ph2_RSP_S", "GSECL_RSP", "HZL_Chanderia_STATE", "JHABUA_IPP", "JPL", "JPL-2", "JPNIGRIE_JNSTPP", "JSPL_DCPP", "JSW_MAHANADI", "RILJamnagar_WR", "RKM_POWER"].map(s => s.toLowerCase().replace(/[^a-z0-9]/g, "")));
+const isNonRE = (region, name) => region === "WRPC" && NON_RE_WRPC.has(String(name || "").toLowerCase().replace(/^wrpc_/, "").replace(/[^a-z0-9]/g, ""));
 const safe = s => String(s).replace(/[^\w.-]+/g, "_").slice(0, 60).replace(/_+$/, "");
 
 function parseCSV(text) {
@@ -56,6 +59,7 @@ for (const folder of process.argv.slice(2)) {
     if (!REGIONS.includes(region)) { console.warn("Skipped (no NRPC_/WRPC_/SRPC_ prefix): " + n); continue; }
     const stem = n.replace(/\.csv$/i, "");
     const info = checks.get(stem) || {plant: stem.slice(region.length + 1), status: "", checks: ""};
+    if (isNonRE(region, info.plant) || isNonRE(region, stem)) { console.warn("Skipped (not an RE plant): " + n); continue; }
     const rel = region + "/" + stem + ".csv.gz";
     const out = path.join(lib, rel);
     let rows = parseCSV(read(path.join(folder, n)));

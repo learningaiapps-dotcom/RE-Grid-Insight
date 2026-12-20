@@ -39,6 +39,9 @@ async function api(route,token,method='GET',body,prefer){
   }
   const text=await r.text();return text?JSON.parse(text):null;
 }
+// Non-RE (conventional / state / industrial) WRPC entities the owner does not want in the database. Matched on the whole name, ignoring case, spaces and punctuation.
+const NON_RE_WRPC = new Set(["AMNSIL_WR State", "APL_Raigarh TPP", "APL_Raipur TPP", "BALCO", "BALCO_LOAD_WR_State", "BARC", "CSEB_State", "DBPL", "DGEN", "DHARIWAL", "DNH&DD_State", "GMR WARORA", "GOA_State", "GSECL_ph2_RSP_S", "GSECL_RSP", "HZL_Chanderia_STATE", "JHABUA_IPP", "JPL", "JPL-2", "JPNIGRIE_JNSTPP", "JSPL_DCPP", "JSW_MAHANADI", "RILJamnagar_WR", "RKM_POWER"].map(s => s.toLowerCase().replace(/[^a-z0-9]/g, "")));
+const isNonRE = (region, name) => region === "WRPC" && NON_RE_WRPC.has(String(name || "").toLowerCase().replace(/^wrpc_/, "").replace(/[^a-z0-9]/g, ""));
 // ----- shared Published data library (Supabase Storage bucket "history"; public read, administrator write) -----
 const zlib=require('node:zlib');
 const HIST=base+'/storage/v1/object/';
@@ -179,6 +182,7 @@ http.createServer(async(req,res)=>{
         const region=b.region,stem=b.file;
         if(!['NRPC','WRPC','SRPC'].includes(region)||typeof stem!=='string'||!/^(NRPC|WRPC|SRPC)_[\w.-]{1,90}$/.test(stem)||!stem.startsWith(region+'_')){res.writeHead(400);return res.end('Invalid plant file name.')}
         const rel=region+'/'+stem+'.csv.gz';
+        if(p==='/history-add'&&(isNonRE(region,b.plant)||isNonRE(region,stem))){res.writeHead(400);return res.end('Not an RE plant: excluded from the shared library.')}
         if(p==='/history-remove'){
           const r=await fetch(HIST+'history',{method:'DELETE',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[rel]})});
           if(!r.ok){res.writeHead(503);return res.end('Unable to remove.')}

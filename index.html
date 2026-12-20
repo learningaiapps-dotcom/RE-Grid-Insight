@@ -3392,6 +3392,9 @@ g("s_go").onclick=()=>{
   async function share(items,cb){
     if(!await READMIN)throw new Error("only the Admin, signed in to the RE Grid Insight portal, can add shared data");
     const ok=[],bad=[];
+    const NONRE=new Set(["AMNSIL_WR State", "APL_Raigarh TPP", "APL_Raipur TPP", "BALCO", "BALCO_LOAD_WR_State", "BARC", "CSEB_State", "DBPL", "DGEN", "DHARIWAL", "DNH&DD_State", "GMR WARORA", "GOA_State", "GSECL_ph2_RSP_S", "GSECL_RSP", "HZL_Chanderia_STATE", "JHABUA_IPP", "JPL", "JPL-2", "JPNIGRIE_JNSTPP", "JSPL_DCPP", "JSW_MAHANADI", "RILJamnagar_WR", "RKM_POWER"].map(s=>s.toLowerCase().replace(/[^a-z0-9]/g,"")));
+    const skipped=items.filter(it=>it.region==="WRPC"&&(NONRE.has(String(it.plant||"").toLowerCase().replace(/[^a-z0-9]/g,""))||NONRE.has(String(it.file||"").toLowerCase().replace(/^wrpc_/,"").replace(/[^a-z0-9]/g,""))));
+    items=items.filter(it=>!skipped.includes(it));
     for(let i=0;i<items.length;i++){const it=items[i];cb&&cb(i,items.length,it.plant);
       try{const r=await fetch("/history-add",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({region:it.region,plant:it.plant,file:it.file,csv:it.csv,status:it.status||"",checks:it.checks||""})});
@@ -3399,7 +3402,7 @@ g("s_go").onclick=()=>{
       catch(x){bad.push(it.plant+": "+x.message)}}
     cb&&cb(items.length,items.length,"");
     H.loading=null;await ensureIndex();
-    return {ok,bad,text:(ok.length?`Saved to the shared library: ${ok.length} plant(s).`:"Nothing was saved.")+(bad.length?` Not saved: ${bad.slice(0,20).join("; ")}${bad.length>20?" …":""}.`:"")};
+    return {ok,bad,text:(ok.length?`Saved to the shared library: ${ok.length} plant(s).`:"Nothing was saved.")+(skipped.length?` Left out (not RE plants): ${skipped.length}.`:"")+(bad.length?` Not saved: ${bad.slice(0,20).join("; ")}${bad.length>20?" …":""}.`:"")};
   }
   const sm=(t,e)=>{g("h_smsg").textContent=t;g("h_smsg").className="note"+(e?" err":"")};
   const sprog=(i,n,t)=>{const el=g("h_sprog");el.classList.toggle("hide",i>=n);el.max=n||1;el.value=i;if(i<n)sm(`Saving ${i+1} of ${n}: ${t}`)};
