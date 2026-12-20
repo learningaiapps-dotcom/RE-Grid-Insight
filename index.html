@@ -811,7 +811,7 @@ details{margin-top:10px;font-size:13px;color:var(--mute)}details p{margin:6px 0}
   <p style="margin:14px 0 4px"><b>Frequency, bay-wise and block-wise</b> <span class="note">Where a plant has several bays, the average is used. The template is filled with the plants chosen in Compare plants.</span></p>
   <div class="tools admin-only"><label class="note">First day <input id="pc_fdate" type="date"></label><label class="note">Days <input id="pc_fdays" type="number" min="1" max="31" value="1" style="width:64px"></label>
     <button type="button" class="alt" id="pc_ftpl">Download frequency template (Excel)</button>
-    <label class="f" style="flex:0 1 300px">Upload filled frequency file<input id="pc_ffile" type="file" accept=".xlsx,.xls,.csv"></label>
+    <label class="f" style="flex:0 1 300px">Upload filled frequency file<input id="pc_ffile" type="file" accept=".xlsx,.xls,.csv" multiple></label>
     <button type="button" class="alt hide" id="pc_fclr">Clear frequency</button></div>
   <p class="note" id="pc_fmsg" role="status" style="margin:6px 0 0"></p>
   <p style="margin:14px 0 4px"><b>IEX prices: DAM, GDAM and RTM</b> <span class="note">Market clearing price of each 15-minute block, uploaded by the Admin for every user.</span></p>
@@ -5030,17 +5030,22 @@ drawList();
     save(wb,"Bay_frequency_template.xlsx");
   };
   g("pc_ffile").onchange=async e=>{
-    const f=e.target.files[0];if(!f)return;e.target.value="";
+    const files=[...e.target.files];if(!files.length)return;e.target.value="";
     try{
-      const rows=await readUpload(f,"frequency"),h=(rows.shift()||[]).map(x=>String(x).toLowerCase());
-      const col=k=>h.findIndex(x=>x.includes(k)),iD=col("date"),iB=col("block"),iR=col("region"),iP=col("plant"),iY=col("bay"),iF=col("freq");
-      if(iD<0||iB<0||iP<0||iF<0)throw new Error("the file needs Date, Block, Plant / SPV and Frequency columns (use the template)");
-      const out=[];let bad=0;
-      rows.forEach(r=>{const fv=parseFloat(String(r[iF]).replace(",","."));if(String(r[iF]).trim()==="")return;
-        const date=KD.parseDate(r[iD]),b=+r[iB];if(!date||!(b>=1&&b<=96)||!(fv>45&&fv<55)){bad++;return}
-        out.push([date,b,iR>=0?String(r[iR]).trim().toUpperCase():"",String(r[iP]).trim(),iY>=0?String(r[iY]).trim():"",fv])});
+      const out=[],seen=new Set();let bad=0,common=0;
+      for(const f of files){
+        const rows=await readUpload(f,"frequency"),h=(rows.shift()||[]).map(x=>String(x).toLowerCase());
+        const col=k=>h.findIndex(x=>x.includes(k)),iD=col("date"),iB=col("block"),iR=col("region"),iP=col("plant"),iY=col("bay"),iF=col("freq");
+        // a WRPC/NRPC/SRPC DSM data file (Date, Time, Block, Freq(Hz), Constituents ...) has no Plant column: grid frequency is the same for every plant, so it is kept once per date and block and applies to all plants
+        const isCommon=iP<0&&iB>=0&&iD>=0&&iF>=0;
+        if(iD<0||iB<0||iF<0||(iP<0&&!isCommon))throw new Error(f.name+": the file needs Date, Block and Frequency columns (and Plant / SPV, unless it is a WRPC data file with Freq(Hz))");
+        rows.forEach(r=>{const fv=parseFloat(String(r[iF]).replace(",","."));if(String(r[iF]).trim()==="")return;
+          const date=KD.parseDate(r[iD]),b=+r[iB];if(!date||!(b>=1&&b<=96)||!(fv>45&&fv<55)){bad++;return}
+          if(isCommon){const k=date+"|"+b;if(seen.has(k))return;seen.add(k);common++;out.push([date,b,"","",  "",fv])}
+          else out.push([date,b,iR>=0?String(r[iR]).trim().toUpperCase():"",String(r[iP]).trim(),iY>=0?String(r[iY]).trim():"",fv])});
+      }
       const skip=bad?` ${inr(bad)} row(s) skipped (date, block 1-96 or frequency 45-55 Hz not valid).`:"";
-      if(out.length&&await sharing()){const i=await shareUp("freq",out,"pc_fmsg");msg("pc_fmsg",`${inr(out.length)} frequency value(s) saved to the shared data for every user (shared now: ${i.days} day(s), ${i.first} to ${i.last}).`+skip);return}
+      if(out.length&&await sharing()){const i=await shareUp("freq",out,"pc_fmsg");msg("pc_fmsg",`${inr(out.length)} frequency value(s) saved to the shared data for every user (shared now: ${i.days} day(s), ${i.first} to ${i.last}).`+(common?" Frequency from WRPC data files is used for all plants.":"")+skip);return}
       msg("pc_fmsg",out.length?"Only the Admin can upload frequency.":"No valid frequency value in the file."+skip,true);
     }catch(x){msg("pc_fmsg","Could not read the frequency file: "+x.message,true)}
   };
@@ -5144,7 +5149,7 @@ drawList();
     if(!(avc>0)&&days.some(d=>d.rows.some(x=>!(x.v>0)&&(x.s>0||x.a>0))))throw new Error(`${p.plant}: its data has no available capacity (AvC), so it cannot be compared. Choose another plant.`);
     if(!(ppa>0)&&days.some(d=>d.rows.some(x=>!(x.p>0)&&x.a!==x.s)))throw new Error(`${p.plant}: its data has no rate; enter “Rate for plants without a rate” under More options`);
     const outs=S.out.filter(o=>matches(o,p));
-    const fq=new Map();S.freq.forEach(([d,b,reg,pl,bay,f])=>{if((!reg||reg===p.region)&&norm(pl)===norm(p.plant)){const k=d+"|"+b,a=fq.get(k)||[0,0];a[0]+=f;a[1]++;fq.set(k,a)}});
+    const fq=new Map();S.freq.forEach(([d,b,reg,pl,bay,f])=>{if((!reg||reg===p.region)&&(!pl||norm(pl)===norm(p.plant))){const k=d+"|"+b,a=fq.get(k)||[0,0];a[0]+=f;a[1]++;fq.set(k,a)}});
     const T={nd:0,rev:0,dNet:0,eSch:0,overN:0,underN:0,devPct:0,devN:0,pay:0,recv:0,eAct:0,avcSum:0,avcN:0,days:days.length,blocks:0,down:0,fN:0,fSum:0,against:0,againstNet:0,bands:null,labels:null,daily:[],hourNet:Array(24).fill(0),hourDev:Array(24).fill(0),hourN:Array(24).fill(0),hourF:Array(24).fill(0),hourFN:Array(24).fill(0)};
     for(const d of days){
       const cfg=rpcRuleConfig(r.rule,r.type,d.date);
